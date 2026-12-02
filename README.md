@@ -184,9 +184,15 @@ and the held-out continuations of `decisive2` (running) are the check on that.
 **Second model.** From Haiku's exact state just after its decisive step, Sonnet finished 14/66 (21%) and Haiku 9/112
 (8%). Sonnet's passes all came from the 4 states where Haiku still recovered sometimes (14/24 there, 0/42 on the 7
 where it never did). A fresh-run control on those 7 tasks changes the reading: through `claude -p`, Sonnet passes
-21/42 fresh runs and Haiku 32/42, so Sonnet is not the stronger agent in this setup and its 0/42 says nothing about
-a stronger model. The control also shows Haiku passing 76% of fresh runs on those tasks against 54% of its step-0
-forks; why is open (`results/review-followups-2026-11-28.txt`).
+21/42 fresh runs and Haiku 32/42 just before (Haiku's other runs on those tasks pass nearer 54%), so Sonnet
+is no stronger an agent in this setup and its 0/42 says nothing about a stronger model.
+
+**Forks against fresh runs.** That control also showed Haiku passing 76% of fresh runs against 54% of its step-0
+forks. A direct test in one window (`results/fork-vs-fresh-2026-12-02.txt`) does not reproduce it: a few runs at a
+time, forks 12/30 and fresh 11/29 (+1 point [−20, +22], task-stratified); twelve at a time, forks 14/36 and fresh
+21/36 (−19 [−42, +3]). Forked sandboxes match fresh ones on every setting checked (CPUs, memory, limits,
+environment, clock, DNS). Pass rates drift between sessions by about as much as the original gap. A paired test
+(forks and fresh runs started together, in blocks) is running.
 
 ## Two ways to reach the model
 

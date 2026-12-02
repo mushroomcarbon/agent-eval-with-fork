@@ -13,7 +13,8 @@ making exact copies of it, and letting the agent finish from each copy many time
   "blame the last step" but not a simple rule, "blame the first file the agent wrote".
 - A critical review and a control run found problems with our first write-up: a broken test, a missing
   baseline, and a comparison between models that didn't hold. The story below includes them.
-- Aside: Claude Sonnet, the bigger and pricier model, did worse than Claude Haiku on these tasks in our setup.
+- Aside: Claude Sonnet, the bigger model at about nine times the price per run, did no better than Claude Haiku on
+  these tasks in our setup.
 
 ## The question
 
@@ -128,26 +129,43 @@ Sonnet never did either: 0 out of 42. We first wrote this up as "a mistake that'
 fatal for the stronger one too". The reviewer asked the obvious question: can Sonnet do these tasks at all? So we
 ran both models six times from scratch on those seven tasks.
 
-**An aside: the expensive model lost.** Sonnet passed 21 of 42 fresh runs. Haiku passed 32. Sonnet is the bigger
-model, and at list prices each of its runs cost about nine times as much as Haiku's ($0.21 against $0.02). It lost
-on four of the seven tasks, and never by crashing: every failure was Sonnet confidently announcing it was done. On
-one task it wrote a short program, checked it by eye, and stopped after one or two actions, six times out of six,
-failing every time. On a DNA task it found the tool the task called for wasn't installed, computed the answer with
-its own formula instead, said so politely, and stopped. Haiku, cheaper and supposedly less capable, plods on for
-more steps (8.4 against 6.3 on average), checks more, and passes. Our setup is unusual (the model is driven one
-step at a time through the Claude Code command-line tool, with no view of the tests), so this says nothing about
-Sonnet in general. It does say "use the smarter model" isn't a safe default for agent work: what matters is how
-the model behaves in your loop, and you have to measure that.
+**An aside: the expensive model didn't win.** Sonnet passed 21 of 42 fresh runs; Haiku, run just before it, passed
+32. Haiku's 32 later turned out to be a lucky day (more on that below): across all our Haiku runs on these tasks it
+sits nearer 54%, so the fair summary is a tie. But a tie is still funny. Sonnet is the bigger model, and at list
+prices each of its runs cost about nine times as much as Haiku's ($0.21 against $0.02). It never failed by
+crashing: every failure was Sonnet confidently announcing it was done. On one task it wrote a short program,
+checked it by eye, and stopped after one or two actions, six times out of six, failing every time. On a DNA task it
+found the tool the task called for wasn't installed, computed the answer with its own formula instead, said so
+politely, and stopped. Haiku, cheaper and supposedly less capable, plods on for more steps (8.4 against 6.3 on
+average) and checks more. Our setup is unusual (the model is driven one step at a time through the Claude Code
+command-line tool, with no view of the tests), so this says nothing about Sonnet in general. It does say "use the
+smarter model" isn't a safe default for agent work: what matters is how the model behaves in your loop, and you
+have to measure that.
 
 So the 0 out of 42 isn't evidence about a stronger model rescuing a weaker one. What survives is narrower: from
 the states the copies call lost, a different model didn't rescue them either; from damaged-but-not-dead states, it
 sometimes did (14 of 24).
 
-The same control turned up one more thing we can't explain yet. On those seven tasks Haiku passes 76% of runs
-started from scratch, but only about 54% of the copies we start from the same initial state. Copies and the
-original runs both go through freezing and restoring the computer; runs from scratch don't. Until we know why,
-the absolute chances the copies report should be read as possibly a bit low. Comparisons between steps of the same
-run are less affected, since both sides are measured the same way.
+The same control turned up something that, if real, would undermine the whole method. On those seven tasks Haiku
+passed 76% of runs started from scratch, but only about 54% of the copies started from the same initial state. If
+copying the computer changed how runs turn out, every number the copies give would be off.
+
+So we tested it directly, with everything else held equal: the same three tasks, the same hour, the same load,
+runs from scratch and copies side by side. First we checked the machines themselves. A copy has the same CPUs,
+memory, limits, environment, clock and network as the original, and the transcripts show no errors that only
+copies hit. Then the runs:
+
+| | from scratch | from a copy | difference |
+|---|---|---|---|
+| a few at a time | 11 of 29 (38%) | 12 of 30 (40%) | +1 point [−20, +22] |
+| twelve at a time | 21 of 36 (58%) | 14 of 36 (39%) | −19 points [−42, +3] |
+
+At low load, copies and fresh runs are the same. Under load the copies come out lower, but not by a margin the
+sample can tell from chance, and the fresh runs themselves moved 20 points between the two halves of the test. The
+76% from the day before is not reproduced: fresh runs on the same tasks now pass 38–58%. The likeliest reading is
+that pass rates drift between sessions and small samples exaggerate it, so the first comparison set fresh runs
+from a good day against copies from other days. A larger paired test, copies and fresh runs started at the same
+moment in blocks, is running to pin it down.
 
 ## How it went
 

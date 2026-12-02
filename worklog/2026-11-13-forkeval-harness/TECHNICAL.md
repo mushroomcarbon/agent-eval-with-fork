@@ -1,4 +1,4 @@
-# Work report: forkeval, an agent eval harness built on sandbox fork (2026-11-13 to 2026-11-28)
+# Work report: forkeval, an agent eval harness built on sandbox fork (2026-11-13 to 2026-12-02)
 
 | | |
 |---|---|
@@ -49,7 +49,9 @@
     baseline "first file written" 12: judges beat the last step (Sonnet +50 points [+8, +79], task-clustered) but
     not the first-file rule (+6 [−23, +35]);
   - fresh-run control on the 7 swap tasks: Sonnet 21/42, Haiku 32/42, so the swap result says nothing about a
-    stronger model; and Haiku passes 76% fresh against 54% of its step-0 forks (open);
+    stronger model; and Haiku passed 76% fresh against 54% of its step-0 forks;
+  - a same-window test does not reproduce that gap: forks 12/30 vs fresh 11/29 at low load, 14/36 vs 21/36 at
+    high load (pooled −10 points [−25, +5]); a paired test is running;
   - null simulation: on gradual runs the search calls an interior step clear 5–38% of the time.
 
 ## 3. What we did
@@ -284,10 +286,30 @@
   equally common (12% fresh, 12% step-0 forks); no DNS, connection, pip or clock errors in any transcript. Fresh runs
   take 244 s on average, continuations 356 s although most start mid-run. Candidates: the suspend/restore every
   trunk and continuation goes through, or load (continuations run many at a time on the single dev box). Open.
+- **Fork against fresh, same window** (2026-11-28, `results/fork-vs-fresh-2026-12-02.txt`; script `forkfresh.py` in
+  the scratchpad). Probes with no model calls on a fresh box, the same box after a fork and two forks: nproc,
+  memory, cgroup limits, environment, PATH, user, clock, DNS, disk identical. Runs on dna-insert,
+  adaptive-rejection-sampler, solve-sudoku:
+
+| | fresh | fork of the step-0 branch point | fork − fresh (task-stratified) |
+|---|---|---|---|
+| 4 at a time, no model queue | A 11/29 = 38% | B 12/30 = 40% | +1 [−20, +22] |
+| 12 at a time, 4 model slots | D 21/36 = 58% | C 14/36 = 39% (6 per branch point) | −19 [−42, +3] |
+
+  Fresh runs on these tasks were 14/18 on 2026-11-27 and are 38–58% here; forks over all experiments 50/110. Reading:
+  no fork effect at low load; under load inconclusive; between-session drift is as large as the original gap, and
+  that comparison was across sessions. Paired follow-up (`forkfresh2-F`/`-R`): each block forks 6 continuations of one
+  branch point and starts 6 fresh boxes at the same moment, 8 blocks a task, two blocks at a time.
+- **Kept-snapshot bug** (`262b01c`). decisive2's chain stopped on 2026-12-02 with `tenant_quota_exceeded`: 227
+  kept snapshots of 17 unfinished trunks. Two causes: a run resumed only the newest kept trunk of each task and ran
+  new trunks in place of the others, so leftovers piled up (harmless with 24 h keeps, which expired; not with 96 h);
+  and kept snapshots were not counted against `--max-sandboxes`. Fixed: every kept trunk is resumed, kept snapshots
+  count from the start (`Runner.reserve`), a run that cannot fit them refuses to start; `forkeval drop --passed`
+  deletes passed runs' snapshots and records their states as lost (125 deleted, 102 kept). 63 tests.
 - **decisive2** (from 2026-11-27): 5 Haiku trunks a task on 23 tasks (gcc, tree and chess out), `--bisect
   --max-states 12 --confirm-k 8 --holdout-k 12`. Sonnet at step 0 and both sides (`--swap-at all`) for the first 3
   windows, dropped 2026-11-28 (control above; most of the cost). After 3 windows: 431 runs, $13.09, 3 clear cases;
-  waiting for the weekly reset (2026-12-01 13:00). First held-out numbers: just before the step, search 17/24, held
+  resumed 2026-12-01 after the weekly reset. First held-out numbers: just before the step, search 17/24, held
   out 14/29.
 
 ### 3.10 Commits
@@ -299,7 +321,7 @@ README · `d1bfd71` variance split, pilot1 · `01dffee` soundness results · `5d
 `9b74cb6` medium1 results · `2557eb9` decisive steps, swap, judge · `a1a4bad` shared step 0 · `46e2315` README ·
 `ef7ed14` `--swap-at` · `a3f3d6f` work log · `3602cdc` decisive1 results (interim) · `e8bf07c` decisive1 with the top-up ·
 `39de1ae` review follow-ups (grader, holdout, judge v2, baselines, clustered intervals, null simulation) · the re-scored
-results and this write-up.
+results (`e282f8e`) · `262b01c` kept-snapshot accounting · the fork-against-fresh write-up.
 
 Platform "files" (CLAUDE.md's six): not applicable. This is a separate repo that only consumes the public SDK; no API
 surface changed.
@@ -319,19 +341,19 @@ surface changed.
 | Judge v2 | 225 answers (3 models × 3 samples × 25 runs), all parsed |
 | Holdout on the platform | decisive2: held-out continuations recorded under `#holdout` at its first clear cases |
 
-## 5. Status (2026-11-28)
+## 5. Status (2026-12-02)
 
-- decisive1 and the review follow-ups are written up; the re-scored results, README, this entry and the report page
-  (private artifact, version 3) are updated.
-- `decisive2` runs from the chain (`chain_d2.sh`), at most 80% of each plan window (operator, 2026-11-27); it waits
-  for the weekly reset on 2026-12-01 and then runs its judges.
+- Written up: decisive1, the review follow-ups, the same-window fork-against-fresh test; README, results files, this
+  entry, BLOG.md and the report page updated.
+- Running (`forkdiag/run3.sh`): the paired fork/fresh blocks once decisive2's current window ends, then the decisive2
+  chain again (at most 80% of the 5-hour window; the weekly guard is 95% for the paired test, operator 2026-11-28).
 - The dev test tenant's sandbox limit is still 200.
 
 ## 6. Still to do
 
 1. Finish `decisive2`; score judges on its replicated cases (`decisive --replicated`).
-2. Explain fresh runs passing more often than forks (76% against 54% on 7 tasks): fresh vs. step-0 forks in the
-   same window with few continuations at once, then with a suspend/resume before the fresh run.
+2. Finish the paired fork/fresh test; if forks still come out lower under load, test load against the model queue
+   (same load, enough model slots) and look at the restore path.
 3. Check and cite prior work (OmegaPRM, Math-Shepherd, VinePPO, Who&When).
 4. **Operator:** roll the dev tenant limit back to the default once the runs end.
 5. **Operator:** publish the SDK release with `fork` (Python 0.5.0 / TypeScript 0.6.0) and decide whether the repo goes
