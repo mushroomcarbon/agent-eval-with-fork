@@ -17,7 +17,7 @@ from .env import SandboxFactory
 from .decisive import (CLEAR_CHANGE, JUDGE_SCHEMA, JUDGE_SCHEMA_V2, JUDGE_SYSTEM, Move, biggest_move, cluster_bootstrap,
                        first_write, judge_prompt, nonzero_exits)
 from .policy import AnthropicPolicy, BudgetExceeded as _Spent, ClaudeCodePolicy, GatesPolicy, Policy
-from .runner import BudgetExceeded, Runner, schedule
+from .runner import LOST, BudgetExceeded, Runner, schedule
 from .stats import State, bootstrap_decided, decided_by_step, jeffreys_interval, variance_at_start
 from .store import Store
 from .tasks import Task, load_tasks
@@ -95,15 +95,29 @@ async def _run(args: argparse.Namespace) -> int:
     # is resumed from the snapshots kept on the platform; one that died earlier is not continued
     # (its sandboxes are gone): it stays in the store and a new one is run in its place.
     done = store.done(args.experiment)
-    kept: dict[str, str] = {}
-    for r in store.kept(args.experiment):
-        kept.setdefault(r["task_id"], r["trunk"])  # the newest trunk of each task
+    # Every kept trunk is resumed (newest first), not just one a task: one left behind would hold its snapshots
+    # against the tenant's limit while a new trunk ran in its place. The snapshots already on the platform
+    # count against --max-sandboxes from the start.
+    kept_rows = store.kept(args.experiment)
+    kept: dict[str, list[str]] = {}
+    for r in kept_rows:
+        trunks = kept.setdefault(r["task_id"], [])
+        if r["trunk"] not in trunks:
+            trunks.append(r["trunk"])
+    need = len(kept_rows) + (1 + args.k) * args.concurrency
+    if kept_rows and need > args.max_sandboxes:
+        raise SystemExit(f"{len(kept_rows)} kept snapshot(s) plus room for {args.concurrency} job(s) is {need}, over "
+                         f"--max-sandboxes {args.max_sandboxes}: delete some first (`forkeval drop --passed` keeps "
+                         f"the failed runs' snapshots), or lower --concurrency")
+    await runner.reserve(len(kept_rows))
     resumes, jobs = [], []
     for task in tasks:
         have_trunks, have_fresh = done.get(task.id, (0, 0))
         missing = max(0, args.trunks - have_trunks)
-        if missing and task.id in kept:
-            resumes.append(runner.resume(task, kept[task.id], k=args.k, adaptive=args.adaptive, bisect=args.bisect,
+        for trunk in kept.get(task.id, []):
+            if not missing:
+                break
+            resumes.append(runner.resume(task, trunk, k=args.k, adaptive=args.adaptive, bisect=args.bisect,
                                          max_states=args.max_states))
             missing -= 1
         jobs += [runner.trunk(task, k=args.k, branch_at=schedule(args.schedule), adaptive=args.adaptive,
@@ -138,12 +152,19 @@ async def _drop(args: argparse.Namespace) -> int:
     store = Store(Path(args.data))
     factory = SandboxFactory()
     rows = store.kept(args.experiment)
+    if args.passed:
+        # A passed run is not judged and gets no held-out continuations; its unmeasured states are recorded as
+        # lost, so the trunk counts as complete and no new one is run in its place.
+        rows = [r for r in rows if store.run_outcome(r["trunk"])]
     for r in rows:
         box = await factory.attach(r["sandbox_id"])
         if box is not None:
             await box.delete()
-        store.keep_point(r["id"], False)
-    print(f"{len(rows)} kept snapshot(s) deleted")
+        if args.passed:
+            store.skip_branch_point(r["id"], LOST)
+        else:
+            store.keep_point(r["id"], False)
+    print(f"{len(rows)} kept snapshot(s) deleted" + (" (passed runs only)" if args.passed else ""))
     return 0
 
 
@@ -615,6 +636,7 @@ def main(argv: list[str] | None = None) -> int:
     drp = sub.add_parser("drop", help="delete the snapshots a stopped run left on the platform")
     drp.add_argument("--experiment", required=True)
     drp.add_argument("--data", default="data")
+    drp.add_argument("--passed", action="store_true", help="only the snapshots of runs that passed")
 
     summ = sub.add_parser("summary", help="value per branch point, decided-by-step, fork against fresh")
     summ.add_argument("--experiment", required=True)

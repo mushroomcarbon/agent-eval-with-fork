@@ -290,3 +290,26 @@ async def test_nothing_new_starts_once_the_plan_is_close_to_its_limit(tmp_path):
     with pytest.raises(BudgetExceeded):
         await runner.fresh(TASK)
     FakeBox.live.clear()                         # the kept snapshots; later tests start from none
+
+
+async def test_kept_snapshots_count_against_the_limit_until_resumed(tmp_path):
+    # Two trunks stopped by a budget leave their snapshots; a new run counts them from the start and gets the room
+    # back as each resumed trunk deletes them.
+    for seed in (0, 1):
+        runner, store = make(tmp_path, StopsAfter([1.0, 1.0, 1.0], seed=seed, calls=14), keep_seconds=3600)
+        if seed:
+            FakeBox.live.update(r["sandbox_id"] for r in store.kept("x"))   # make() cleared the first trunk's
+        with pytest.raises(BudgetExceeded):
+            await runner.trunk(TASK, k=2, branch_at=schedule("every"))
+    kept = store.kept("x")
+    trunks = sorted({r["trunk"] for r in kept})
+    assert len(trunks) == 2
+    again = Runner(factory=FakeFactory(), policy=GatesPolicy([1.0, 1.0, 1.0], seed=2), store=store, experiment="x",
+                   keep_seconds=3600, max_sandboxes=len(kept) + 3)
+    await again.reserve(len(kept))
+    assert again._room._free == 3
+    import asyncio
+    await asyncio.gather(*(again.resume(TASK, t, k=2) for t in trunks))
+    assert again._room._free == len(kept) + 3
+    assert store.kept("x") == [] and FakeBox.live == set()
+    assert store.done("x") == {"gates": (2, 0)}
