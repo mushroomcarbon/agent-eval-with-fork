@@ -1,0 +1,36 @@
+# Fork against fresh, same window (2026-11-28 06:00 to 14:20 UTC), claude-haiku-5-5 via claude -p, dev platform.
+# Script: forkfresh.py (session scratchpad). Tasks: dna-insert, adaptive-rejection-sampler, solve-sudoku.
+# A fresh: new box, prepared, run.                      B fork: prepared box forked once, the copy suspended (the
+#   step-0 branch point), forked again, run on that copy.  Phase 1 (A, B): 4 runs at a time, 4 model slots.
+# C six continuations at once from one step-0 branch point.  D six fresh boxes at once.
+#   Phase 2 (C, D): 12 runs at a time, 4 model slots (queued, as the experiments ran).
+# Before the runs: a fresh box, the same box after a fork (restored in place) and two forks were probed with no
+# model calls: nproc, memory, cgroup cpu.max/memory.max, environment, PATH, user, clock, DNS, disk all identical.
+# Transcripts (all experiments, the 7 control tasks): timed-out commands 12% of fresh runs and 12% of step-0 forks;
+# no DNS/connection/pip/clock errors anywhere.
+
+arm            task                         pass/scored  mean s  steps
+forkfresh1-A   adaptive-rejection-sampler     6/9   (1 unscored)     641  6.7
+forkfresh1-A   dna-insert                     4/10                   143  10.4
+forkfresh1-A   solve-sudoku                   1/10                   870  20.1
+forkfresh1-B   adaptive-rejection-sampler     2/10                   575  6.4
+forkfresh1-B   dna-insert                     7/10                   157  10.1
+forkfresh1-B   solve-sudoku                   3/10                   765  20.4
+forkfresh1-C   adaptive-rejection-sampler     3/12                   767  6.3
+forkfresh1-C   dna-insert                     5/12                   251  10.0
+forkfresh1-C   solve-sudoku                   6/12                   693  18.6
+forkfresh1-D   adaptive-rejection-sampler     6/12                  1253  6.7
+forkfresh1-D   dna-insert                     9/12                   406  12.0
+forkfresh1-D   solve-sudoku                   6/12                   822  18.0
+
+forkfresh1-A   11/29 = 38%
+forkfresh1-B   12/30 = 40%
+forkfresh1-C   14/36 = 39%
+forkfresh1-D   21/36 = 58%
+
+fork minus fresh, mean over the three tasks, 95% bootstrap interval (runs resampled within task and arm):
+  low load  (B - A)    +1 points [-20, +22]
+  high load (C - D)   -19 points [-42,  +3]
+  pooled    (BC - AD) -10 points [-25,  +5]
+For comparison, fresh runs on these tasks on 2026-11-27 (fresh1-haiku): 14/18; step-0 forks over all experiments:
+50/110.
