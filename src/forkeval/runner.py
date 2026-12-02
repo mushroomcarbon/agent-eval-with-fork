@@ -508,6 +508,11 @@ class Runner:
                 await asyncio.gather(*(self._drop(p) for p in points), return_exceptions=True)
                 await self._room.give(1 + k)
 
+    async def reserve(self, n: int) -> None:
+        """Count n sandboxes that already exist on the platform (kept snapshots) against the limit."""
+        if n:
+            await self._room.take(n)
+
     async def resume(self, task: Task, trunk_id: str, *, k: int, adaptive: bool = False, bisect: bool = False,
                      max_states: int | None = None) -> None:
         """Measure what is left of a trunk that a budget stopped after it had
@@ -515,8 +520,8 @@ class Runner:
         (`keep_seconds`), and their states' messages are in the store."""
         async with self._slot():
             rows = [r for r in self.store.points(trunk_id) if not r["skipped"] or (bisect and r["skipped"] == SHARED)]
-            held = sum(1 for r in rows if r["kept"])
-            await self._room.take(k + held)
+            # Its kept snapshots were counted against the limit by `reserve` when the run started.
+            await self._room.take(k)
             points: list[_BranchPoint] = []
             try:
                 for r in rows:
