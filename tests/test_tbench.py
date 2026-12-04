@@ -8,7 +8,7 @@ import pytest
 
 from fakes import FakeBox, FakeFactory
 from forkeval.policy import GatesPolicy
-from forkeval.runner import Runner, built_image_name, pytest_passed
+from forkeval.runner import Runner, built_image_name, pytest_passed, pytest_verdict
 from forkeval.store import Store
 from forkeval.tbench import Unsupported, load_tbench_task, load_tbench_tasks, parse_dockerfile
 
@@ -108,6 +108,10 @@ def test_pytest_summary_is_what_decides():
     assert not pytest_passed(ok.replace("PASSED t.py::b", "ERROR t.py::b"))
     assert not pytest_passed("bash: pytest: command not found\n")
     assert not pytest_passed("=== short test summary info ===\n=== no tests ran ===\n")
+    # no verdict at all is the grader failing, not the agent
+    assert pytest_verdict("bash: pytest: command not found\n") is None
+    assert pytest_verdict("=== short test summary info ===\n=== no tests ran ===\n") is None
+    assert pytest_verdict(ok.replace("PASSED t.py::b", "FAILED t.py::b - boom")) is False
 
 
 @pytest.mark.asyncio

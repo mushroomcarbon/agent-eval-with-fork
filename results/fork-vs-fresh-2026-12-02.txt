@@ -34,3 +34,24 @@ fork minus fresh, mean over the three tasks, 95% bootstrap interval (runs resamp
   pooled    (BC - AD) -10 points [-25,  +5]
 For comparison, fresh runs on these tasks on 2026-11-27 (fresh1-haiku): 14/18; step-0 forks over all experiments:
 50/110.
+
+## Phase 3, paired blocks (forkfresh2-F / forkfresh2-R), 2026-12-02 22:00 to 2026-12-03 04:21 UTC
+# Each block starts six continuations of one step-0 branch point (F) and six fresh boxes (R) at the same moment, so
+# both see the same load and the same model window; two blocks at a time (24 runs), 8 model slots, 8 blocks a task.
+# 29 runs unscored, all stopped by the five-hour plan guard (0.80): F 13, R 16; solve-sudoku 24 of them.
+# $12.98 at the CLI's list-price figure, 59.8M tokens.
+
+task                         F (fork)     R (fresh)
+adaptive-rejection-sampler   29/53        25/50
+dna-insert                   33/48        27/48
+solve-sudoku                 15/48        14/48
+total                        77/149 52%   66/146 45%
+
+fork minus fresh, mean over the three tasks, 95% bootstrap interval (runs resampled within task and arm):
+  paired blocks (F - R)                         +6 points [ -4, +17]
+  all three phases, strata task x phase,
+  weighted by runs (BCF - ADR, 103/215 v 98/211) +1 points [ -8, +10]
+
+Reading: no fork penalty. Phase 2's -19 was noise on top of between-session drift; the 76%-vs-54% gap that started
+this (fresh runs from one session against forks from others) is drift. A penalty larger than about 8 points is
+outside the pooled interval.

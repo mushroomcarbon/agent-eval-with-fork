@@ -106,25 +106,61 @@ async def advance(messages: list[Message], box: Box, policy: Policy, task: Task,
 _PYTEST_LINE = re.compile(r"^(PASSED|FAILED|ERROR)\s+\S", re.M)
 
 
-def pytest_passed(output: str) -> bool:
-    """Whether a `pytest -rA` run passed, read from its short summary: at least
-    one test, and none failed or errored. A run that never reached pytest has
-    no summary and fails."""
+def pytest_verdict(output: str) -> bool | None:
+    """What a `pytest -rA` run decided, read from its short summary: True when at least one test passed and
+    none failed or errored, False when one failed or errored. None when pytest reached no verdict (no summary,
+    or no test in it: the test's own setup broke, e.g. it could not install its dependencies). That is the
+    grader failing, not the agent."""
     _, sep, summary = output.rpartition("short test summary info")
-    if not sep:
-        return False
-    marks = _PYTEST_LINE.findall(summary)
-    return "PASSED" in marks and "FAILED" not in marks and "ERROR" not in marks
+    marks = _PYTEST_LINE.findall(summary) if sep else []
+    if not marks:
+        return None
+    return "FAILED" not in marks and "ERROR" not in marks
 
 
-async def score(box: Box, task: Task) -> bool:
-    """Run the task's test in this sandbox. The test files arrive only now."""
+def pytest_passed(output: str) -> bool:
+    return pytest_verdict(output) is True
+
+
+class GraderFailed(RuntimeError):
+    """The task's test ran but reached no verdict. The run is left unscored instead of counted as a failure."""
+
+
+#: How much of the test's output is kept next to the transcript.
+GRADE_LOG_BYTES = 8000
+#: A test that reached no verdict is run once more after this long.
+GRADER_RETRY_S = 30
+
+
+async def score(box: Box, task: Task, log: Callable[[str], None] | None = None) -> bool:
+    """Run the task's test in this sandbox. The test files arrive only now. `log` gets the tail of the test's
+    output. Raises GraderFailed when a pytest test reached no verdict."""
     for path, content in task.test_files.items():
         await box.write(path, content)
     out = await box.run(task.test, timeout=task.test_timeout, cwd=task.workdir, env=task.env)
+    if log is not None:
+        head = "timed out" if out.timed_out else f"exit code: {out.exit_code}"
+        log(f"{head}\n{(out.stdout + out.stderr)[-GRADE_LOG_BYTES:]}")
     if task.test_parser == "pytest":
-        return not out.timed_out and pytest_passed(out.stdout)
+        if out.timed_out:
+            return False
+        verdict = pytest_verdict(out.stdout)
+        if verdict is None:
+            raise GraderFailed(f"the test reached no verdict: {(out.stdout + out.stderr)[-300:]!r}")
+        return verdict
     return out.ok
+
+
+async def score_retrying(box: Box, task: Task, log: Callable[[str], None] | None = None) -> bool | None:
+    """score(), run once more if the test reached no verdict; None if it reached none twice."""
+    for attempt in range(2):
+        try:
+            return await score(box, task, log)
+        except GraderFailed:
+            if attempt:
+                raise
+            await asyncio.sleep(GRADER_RETRY_S)
+    return None  # unreachable
 
 
 async def prepare(box: Box, task: Task) -> None:
@@ -183,7 +219,9 @@ async def finish(messages: list[Message], box: Box, policy: Policy, task: Task,
                 break
             if after_step is not None:
                 await after_step(steps_taken(messages))
-        outcome = await score(box, task)
+        outcome = await score_retrying(box, task, lambda text: store.save_grade_log(run_id, text))
+    except GraderFailed as e:  # recorded and not raised: the agent finished, the grader did not
+        error = f"grader: {e}"
     except BudgetExceeded as e:
         stop, error = "budget", str(e)
         raise

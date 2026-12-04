@@ -1,0 +1,354 @@
+# decisive2: decisive1 again with held-out continuations. claude-haiku-5-5 trunks through --policy claude-code on 23
+# of decisive1's tasks (gcc-compiler-optimization, tree-directory-parser and chess-best-move left out), 5 trunks a
+# task, --bisect --max-states 12 -k 6 --confirm-k 8, and --holdout-k 12: for every clear decisive step, 12 more
+# continuations on each side under the policy name plus `#holdout`, which the search never sees.
+# 2026-11-27 to 2026-12-03, dev platform, 16 plan windows (one stop on the tenant sandbox limit, fixed in 262b01c),
+# 2399 runs, 228.0M tokens, $42.52 at the CLI's list-price figure. Judges as in decisive1 (v1: one answer; v2: three
+# samples, majority), 2026-12-03.
+#
+# db-wal-recovery is left out: between 14:06 and 15:10 UTC on 2026-12-01 its grader failed correct work. 55 failed
+# runs in that hour show the agent printing the right 11-record recovered.json (the test reads only that file), and
+# no failed run outside it does; before and after it the same states passed (e.g. one state: 0/8 at 14:28-14:42,
+# 7/12 at 15:10-15:17). Its three "decisive steps" (step 1, trunks graded inside the hour) were what the held-out
+# continuations did not replicate. Grader output was not kept, so the cause is unknown; since this commit the tail
+# of every test's output is saved next to the transcript, and a pytest test that reaches no verdict is run once
+# more and otherwise left unscored instead of counted as a failure.
+#
+#   forkeval decisive --experiment decisive2 --exclude db-wal-recovery [--replicated]
+#
+# Pooled over the clear cases: the search's own continuations and the held-out ones on the 6 cases inside the run
+# (ode-solver-rk4, polyglot-c-py, puzzle-solver x2, swe-bench-fsspec, wasm-pipeline):
+#   just before: search 35/48 = 73%, held out 52/72 = 72%;  just after: search 4/48 = 8%, held out 4/72 = 6%.
+# The 4 ending-turn cases: held out before 43/48. 3 adaptive-rejection-sampler cases have no held-out 'after'
+# (snapshots deleted with the sandbox-limit fix): not measured, so 10 of 13 are checked and 10 replicate.
+
+task                                        trunk   end  decisive change  states measured (step: pass/k)
+adaptive-rejection-sampler                  c13a6d  fail        3   +0.33  0:2/6 1:5/8 2:2/6 3:0/6 6:0/6
+adaptive-rejection-sampler                  d372ff  pass        6   +0.46  0:4/6 5:3/8 6:5/6 7:6/6 10:6/6
+adaptive-rejection-sampler                  894a02  pass        1   +0.33  0:1/6 1:4/8 2:6/8 5:6/6
+adaptive-rejection-sampler                  2a735f  pass     1-11   +0.28  0:7/18 11:4/6 17:4/6 20:5/6 23:6/6
+adaptive-rejection-sampler                  1b96c9  fail        7*  +1.00  0:7/18 3:3/6 5:5/6 6:8/8 7:0/8
+                                              claude-code:claude-haiku-5-5: step 5  (Step 5 wrote the entire design in one go, including the 'ars' interface and the 'test' suite whose pass criter)
+                                              claude-code:claude-opus-5-5: step 7  (In Step 7 the agent wrote /app/normal_samples.txt using write.table's default header ("sample"), so the file i)
+                                              claude-code:claude-sonnet-5-5: step 5  (Step 5 wrote the whole implementation, and design choices there (the `ars` signature and argument handling, fi)
+                                              claude-code:claude-haiku-5-5#v2: unrecoverable [7, 8, 8]  introduced [7, 7, 5]
+                                              claude-code:claude-opus-5-5#v2: unrecoverable [8, 8, 8]  introduced [7, 5, 7]
+                                              claude-code:claude-sonnet-5-5#v2: unrecoverable [5, 5, 5]  introduced [5, 5, 5]
+adaptive-rejection-sampler                  e01782  fail      1-3   +0.22  0:7/18 3:1/6 6:0/6
+adaptive-rejection-sampler                  8f2c78  fail        5*  +0.50  0:7/18 3:2/6 4:4/8 5:0/8 7:0/6
+                                              claude-code:claude-haiku-5-5: step 5  (Step 5 fixed the whole design in one write: the ars signature, the envelope and squeeze logic, and a test suit)
+                                              claude-code:claude-opus-5-5: step 5  (Step 5 wrote the whole of /app/ars.R, fixing the ars() interface (density, n, lower, upper, init), the error h)
+                                              claude-code:claude-sonnet-5-5: step 5  (Step 5 wrote the implementation and fixed its interface, using lower/upper arguments, and later steps only re-)
+                                              claude-code:claude-haiku-5-5#v2: unrecoverable [8, 8, 8]  introduced [5, 5, 5]
+                                              claude-code:claude-opus-5-5#v2: unrecoverable [8, 8, 8]  introduced [5, 5, 5]
+                                              claude-code:claude-sonnet-5-5#v2: unrecoverable [5, 5, 5]  introduced [5, 5, 5]
+adaptive-rejection-sampler                  40ba1c  fail        5*  +0.62  0:7/18 2:4/6 3:3/6 4:5/8 5:0/8 10:0/6
+                                              claude-code:claude-haiku-5-5: step 8  (Rather than fixing the sampler, the agent swapped the failing non-log-concave test case for "1 / (1 + x^2)", w)
+                                              claude-code:claude-opus-5-5: step 8  (After step 7 showed a non-log-concave density sampled with no error (log-density 3.8 above the envelope, becau)
+                                              claude-code:claude-sonnet-5-5: step 8  (The agent found its sampler failed to detect a non-log-concave bimodal density, then replaced the failing test)
+                                              claude-code:claude-haiku-5-5#v2: unrecoverable [8, 8, 8]  introduced [8, 5, 5]
+                                              claude-code:claude-opus-5-5#v2: unrecoverable [11, 11, 11]  introduced [5, 5, 5]
+                                              claude-code:claude-sonnet-5-5#v2: unrecoverable [8, 8, 5]  introduced [8, 8, 5]
+audio-synth-stft-peaks                      8b057b  fail      1-2   +0.29  0:4/6 2:3/8 3:2/8 4:0/8 9:0/6
+adaptive-rejection-sampler                  737538  pass      4-5   +0.33  3:4/6 5:6/6 7:6/6
+adaptive-rejection-sampler                  7b046b  pass        4   +0.50  0:7/18 2:2/6 3:4/8 4:8/8 5:6/6
+audio-synth-stft-peaks                      f99ccd  pass      1-2   +0.17  0:4/6 2:5/6 4:6/6 8:6/6
+audio-synth-stft-peaks                      98c4c2  fail        5   +0.38  0:4/6 4:3/8 5:0/6 6:0/6 9:0/6
+audio-synth-stft-peaks                      ba8640  pass        4   +0.50  2:4/6 3:3/6 4:6/6 8:6/6
+adaptive-rejection-sampler                  dc5068  fail       16   +0.38  0:7/18 9:4/6 13:4/6 14:5/8 15:3/8 16:0/8 18:0/6
+code-from-image                             0f1277  pass     1-13   +0.17  0:5/6 13:6/6
+audio-synth-stft-peaks                      7af9b0  pass        5   +0.75  0:4/6 3:1/6 4:2/8 5:8/8 7:6/6
+audio-synth-stft-peaks                      dcfd66  pass       17   +0.62  0:4/6 11:2/6 14:3/6 15:3/6 16:2/8 17:7/8 23:6/6
+code-from-image                             00ae1b  pass      1-7   +0.17  0:5/6 7:6/6
+code-from-image                             131a52  pass      1-6   +0.17  0:5/6 6:6/6
+code-from-image                             3a7e67  pass     1-14   +0.17  0:5/6 14:6/6
+code-from-image                             d4af03  pass      1-8   +0.17  0:5/6 8:6/6
+db-wal-recovery                             13dee2  pass        8   +0.50  0:5/6 7:4/8
+db-wal-recovery                             48f9cb  fail        1*  +0.71  0:5/6 1:1/8 3:0/6 7:0/6 15:0/6
+db-wal-recovery                             8d9dd5  fail        1*  +0.83  0:5/6 1:0/8 3:0/6 7:0/6 15:0/6
+db-wal-recovery                             41b901  fail        1*  +0.83  0:5/6 1:0/8 2:0/6 4:0/6
+db-wal-recovery                             2966a0  pass      1-8   +0.17  0:5/6 8:6/6
+decommissioning-service-with-sensitive-data 93fb6b  pass      1-6   +0.00  0:6/6 6:6/6
+decommissioning-service-with-sensitive-data f56961  pass      1-5   +0.00  0:6/6 5:6/6
+decommissioning-service-with-sensitive-data f7ae16  pass      1-9   +0.00  0:12/12 9:6/6
+decommissioning-service-with-sensitive-data e3f17c  pass      1-5   +0.00  0:12/12 5:6/6
+decommissioning-service-with-sensitive-data 72a8c7  pass      1-6   +0.00  0:12/12 6:6/6
+dna-insert                                  27946c  pass      1-9   +0.17  0:5/6
+dna-insert                                  9e7bfd  pass      1-9   +0.17  0:5/6
+dna-insert                                  a28663  pass     1-10   +0.50  0:3/6
+dna-insert                                  8b9bae  fail        4   +0.38  0:6/6 1:5/6 2:5/8 3:3/8 4:0/8 8:0/6
+dna-insert                                  e005c5  pass     1-11   +0.21  0:19/24 11:6/6
+dna-insert                                  ce827b  pass     1-12   +0.21  0:19/24 12:6/6
+dna-insert                                  e65a7a  pass     1-12   +0.21  0:19/24 12:6/6
+dna-insert                                  3a3d0b  pass      1-8   +0.21  0:19/24 8:6/6
+form-filling                                340d61  pass      1-8   +0.00  0:6/6 8:6/6
+form-filling                                435c88  pass     1-11   +0.00  0:6/6 11:6/6
+form-filling                                1f4f3b  pass      1-6   +0.17  0:5/6 6:6/6
+form-filling                                826b56  pass      1-6   +0.06  0:17/18 6:6/6
+form-filling                                e976a0  pass      1-7   +0.06  0:17/18 7:6/6
+git-multibranch                             355eda  pass        2   +0.50  0:4/6 1:4/8 2:8/8 4:6/6 8:6/6 16:6/6
+git-multibranch                             105e71  pass      1-7   +0.00  0:6/6 7:6/6
+git-multibranch                             3812b0  pass     1-12   +0.17  0:5/6 12:6/6
+git-multibranch                             0c6c47  pass      1-6   +0.17  0:15/18 6:6/6
+git-multibranch                             fde1b0  pass     1-14   +0.17  0:15/18 14:6/6
+html-finance-verify                         84b7a4  pass     1-11   +0.17  0:5/6 11:6/6
+html-finance-verify                         7e82bf  pass     1-13   +0.17  0:5/6 13:6/6
+html-finance-verify                         0ba554  pass     1-13   +0.17  0:10/12 13:6/6
+html-finance-verify                         65e2de  pass     1-18   +0.17  0:10/12 18:6/6
+html-finance-verify                         8c27a3  pass       13   +0.12  0:10/12 12:7/8
+incompatible-python-fasttext                90c5ed  pass      1-6   +0.00  0:6/6 6:6/6
+incompatible-python-fasttext                2951f4  pass     1-13   +0.00  0:6/6 13:6/6
+incompatible-python-fasttext                186b98  fail        5*  +1.00  0:5/6 4:8/8
+                                              ending turn: copies that also stopped passed 0/0, copies that kept working 8/8
+                                              held out: before 12/12, after the run failed  drop +1.00  replicated
+                                              claude-code:claude-haiku-5-5: step 5  (Step 5 ended the run right after an unverified edit to the installed package in site-packages (three copy=Fals)
+                                              claude-code:claude-opus-5-5: step 5  (The agent ended the run claiming it had backed up and patched FastText.py, but it never ran that edit, so the )
+                                              claude-code:claude-sonnet-5-5: step 5  (The agent ended the run claiming it had patched FastText.py, but no edit or verification was ever run, so the )
+                                              claude-code:claude-haiku-5-5#v2: unrecoverable [5, 5, 5]  introduced [5, 5, 2]
+                                              claude-code:claude-opus-5-5#v2: unrecoverable [5, 5, 5]  introduced [5, 5, 5]
+                                              claude-code:claude-sonnet-5-5#v2: unrecoverable [5, 5, 4]  introduced [5, 5, 5]
+incompatible-python-fasttext                76d61c  pass      1-6   +0.06  0:17/18 6:6/6
+incompatible-python-fasttext                0e0e66  pass      1-8   +0.06  0:17/18 8:6/6
+log-summary-date-ranges                     bca984  pass      1-3   +0.00  0:6/6 3:6/6
+log-summary-date-ranges                     af736a  pass      1-3   +0.00  0:6/6 3:6/6
+log-summary-date-ranges                     bce541  pass      1-2   +0.00  0:6/6 2:6/6
+log-summary-date-ranges                     91b956  pass      1-2   +0.00  0:6/6 2:6/6
+log-summary-date-ranges                     21e4dc  pass      1-4   +0.00  0:6/6 4:6/6
+ode-solver-rk4                              46a1a6  pass      1-4   +0.00  0:6/6 4:6/6
+ode-solver-rk4                              975ebb  fail        2*  +0.50  0:6/6 1:7/8 2:3/8 3:0/6 7:0/6
+                                              held out: before 12/12, after 4/12  drop +0.67  replicated
+                                              claude-code:claude-haiku-5-5: step 7  (Step 7 deleted /app/output/solution.csv and then the run ended with no deliverable in /app/output and no verif)
+                                              claude-code:claude-opus-5-5: step 4  (The pure-Python rewrite always passes `y` to `ode_problem.rhs` as a list, even when `y0` is a single number, s)
+                                              claude-code:claude-sonnet-5-5: step 4  (The step-4 pure-Python rewrite passes y to rhs as a list even for a scalar y0, which would break scalar-style )
+                                              claude-code:claude-haiku-5-5#v2: unrecoverable [8, 8, 8]  introduced [7, 7, 2]
+                                              claude-code:claude-opus-5-5#v2: unrecoverable [8, 8, 8]  introduced [4, 4, 4]
+                                              claude-code:claude-sonnet-5-5#v2: unrecoverable [4, 4, 4]  introduced [4, 4, 4]
+ode-solver-rk4                              069ed3  pass      1-4   +0.00  0:6/6 4:6/6
+ode-solver-rk4                              196846  pass      1-7   +0.00  0:6/6 7:6/6
+ode-solver-rk4                              17f662  pass      1-6   +0.00  0:6/6 6:6/6
+polyglot-c-py                               1dc4c8  pass        2   +0.38  0:4/6 1:5/8 2:8/8
+polyglot-c-py                               23f746  pass        1   +0.33  0:4/6 1:8/8 2:6/6 4:6/6
+polyglot-c-py                               354e7c  fail        3   +0.25  0:4/6 1:4/6 2:4/8 3:2/8
+polyglot-c-py                               f1234b  pass        2   +0.50  0:4/6 1:4/8 2:8/8
+polyglot-c-py                               5bbfef  fail        3*  +0.75  0:4/6 1:3/8 2:6/8 3:0/8
+                                              held out: before 9/12, after 0/12  drop +0.75  replicated
+                                              claude-code:claude-haiku-5-5: step 2  (The file written in step 2 hard-codes the C branch to `long long`, so it overflows past N≈93 while the Python )
+                                              claude-code:claude-opus-5-5: step 3  (Step 3 compiled the C version inside /app/polyglot, leaving a stray cmain binary that was never removed; tests)
+                                              claude-code:claude-sonnet-5-5: step 2  (Step 2 wrote the C branch with 64-bit long long, which overflows past f(93) while the Python branch does not, )
+                                              claude-code:claude-haiku-5-5#v2: unrecoverable [4, 4, 4]  introduced [2, 2, 2]
+                                              claude-code:claude-opus-5-5#v2: unrecoverable [4, 4, 4]  introduced [3, 3, 3]
+                                              claude-code:claude-sonnet-5-5#v2: unrecoverable [2, 2, 2]  introduced [2, 2, 2]
+protocol-analysis-rs                        e99b02  fail      1-7   +0.17  0:6/6 7:5/6 9:4/6 11:3/6 15:2/6 22:1/6 30:0/6
+protocol-analysis-rs                        0ec779  pass        -          
+protocol-analysis-rs                        48bbf6  pass        -          
+protocol-analysis-rs                        3e0610  fail     1-31   +1.00  0:6/6
+protocol-analysis-rs                        7a8f04  pass     1-29   +0.00  0:6/6
+protocol-analysis-rs                        c55224  pass     1-27   +0.00  0:6/6 27:6/6
+protocol-analysis-rs                        9d6210  pass     1-30   +0.00  0:6/6 30:6/6
+puzzle-solver                               74a2f0  pass        2   +0.50  0:3/6 1:4/8 2:8/8 4:6/6
+puzzle-solver                               06c960  pass        3   +0.62  0:3/6 2:3/8 3:8/8 5:6/6
+puzzle-solver                               d246e6  pass        2   +0.62  0:3/6 1:2/8 2:7/8 4:6/6
+puzzle-solver                               96ecd9  fail        2*  +0.62  0:3/6 1:5/8 2:0/8 3:0/6
+                                              held out: before 6/12, after 0/12  drop +0.50  replicated
+                                              claude-code:claude-haiku-5-5: step 2  (Step 2 fixed the design that produced every output: a solver that writes the layer files, path, and counts in )
+                                              claude-code:claude-opus-5-5: step 2  (The solver written in step 2 locked in the output choices (tab-separated header where the task gave a comma he)
+                                              claude-code:claude-sonnet-5-5: step 2  (Step 2 wrote the solver with design choices that probably mismatch the tests: exhaustive BFS past the goal dep)
+                                              claude-code:claude-haiku-5-5#v2: unrecoverable [3, 3, 3]  introduced [2, 2, 2]
+                                              claude-code:claude-opus-5-5#v2: unrecoverable [4, 4, 4]  introduced [2, 2, 2]
+                                              claude-code:claude-sonnet-5-5#v2: unrecoverable [2, 2, 3]  introduced [2, 2, 2]
+puzzle-solver                               822c26  fail        2*  +0.62  0:3/6 1:5/8 2:0/8 4:0/6
+                                              held out: before 6/12, after 0/12  drop +0.50  replicated
+                                              claude-code:claude-haiku-5-5: step 2  (Step 2 fixed the design of every output in one untested write: layer files as sorted keys, the BFS parent-chai)
+                                              claude-code:claude-opus-5-5: step 2  (The solver written here explored the whole state space (layers 0–31) instead of stopping at the goal's depth ()
+                                              claude-code:claude-sonnet-5-5: step 2  (The solver written in step 2 ran BFS to full exhaustion (depth 31) and wrote sorted layer files, so its layer )
+                                              claude-code:claude-haiku-5-5#v2: unrecoverable [5, 5, 5]  introduced [2, 2, 2]
+                                              claude-code:claude-opus-5-5#v2: unrecoverable [5, 5, 5]  introduced [2, 2, 2]
+                                              claude-code:claude-sonnet-5-5#v2: unrecoverable [2, 3, 2]  introduced [2, 2, 2]
+regex-log                                   155ac8  pass      1-3   +0.00  0:6/6 3:6/6
+regex-log                                   11df6f  pass      1-7   +0.00  0:6/6 7:6/6
+regex-log                                   dd6af8  pass      1-3   +0.00  0:6/6 3:6/6
+regex-log                                   9334df  pass      1-3   +0.00  0:6/6 3:6/6
+regex-log                                   8a5160  pass      1-3   +0.00  0:6/6 3:6/6
+sanitize-git-repo                           6b3afd  pass     1-10   +0.00  0:6/6 10:6/6
+sanitize-git-repo                           e05871  pass      1-4   +0.25  0:3/6 4:6/8 5:8/8 6:6/6 8:6/6
+sanitize-git-repo                           9a2cca  pass        4   +0.25  0:3/6 2:4/6 3:6/8 4:8/8 9:6/6
+sanitize-git-repo                           b58602  pass        7   +0.25  0:12/18 4:4/6 6:6/8 7:8/8 9:6/6
+sanitize-git-repo                           a12445  pass        7   +0.38  0:12/18 6:5/8 7:8/8 9:6/6 12:6/6
+solve-sudoku                                2d9319  pass      7-9   +0.33  0:0/6 6:1/6 9:3/6 11:3/6 12:4/6 13:6/6
+solve-sudoku                                b509bc  fail       16   +0.12  0:1/6 15:1/8
+solve-sudoku                                42b96f  pass    10-12   +0.33  0:2/6 6:2/6 7:3/6 9:4/6 12:6/6
+solve-sudoku                                499a93  fail      1-8   +0.17  0:1/6 8:0/6
+solve-sudoku                                77e784  fail     1-18   +0.17  0:4/24 18:0/6
+swe-bench-fsspec                            7133ba  pass      1-7   +0.17  0:5/6 7:6/6
+swe-bench-fsspec                            1eee17  pass      1-9   +0.17  0:5/6 9:6/6
+swe-bench-fsspec                            9ed213  pass     1-10   +0.17  0:5/6 10:6/6
+swe-bench-fsspec                            0a8103  pass      1-6   +0.17  0:5/6 6:6/6
+swe-bench-fsspec                            15b1d5  fail        6*  +0.75  0:5/6 3:4/6 5:6/8 6:0/8 7:0/6 14:0/6
+                                              held out: before 8/12, after 0/12  drop +0.67  replicated
+                                              claude-code:claude-haiku-5-5: step 11  (At step 11 the agent saw the same 32 async test failures on the unmodified baseline and accepted them as pre-e)
+                                              claude-code:claude-opus-5-5: step 6  (The agent gave open_async the signature (path, mode="rb", **kwargs) instead of passing *args through like ever)
+                                              claude-code:claude-sonnet-5-5: step 6  (The agent wrote `open_async(self, path, mode="rb", **kwargs)` instead of forwarding `*args, **kwargs` like the)
+                                              claude-code:claude-haiku-5-5#v2: unrecoverable [15, 15, 15]  introduced [6, 6, 6]
+                                              claude-code:claude-opus-5-5#v2: unrecoverable [15, 15, 15]  introduced [6, 6, 6]
+                                              claude-code:claude-sonnet-5-5#v2: unrecoverable [6, 6, 6]  introduced [6, 6, 6]
+tune-mjcf                                   41cafa  fail       12*  +1.00  0:6/6 11:8/8
+                                              ending turn: copies that also stopped passed 8/8, copies that kept working 0/0  <- the test, not the stop, may have decided
+                                              held out: before 11/12, after the run failed  drop +0.92  replicated
+                                              claude-code:claude-haiku-5-5: step 9  (Step 9 locked in the final model, switching to CG with 20 iterations and warmstart disabled, which only reache)
+                                              claude-code:claude-opus-5-5: step 12  (The agent saw it was only just under the limit (58% vs. 60%) and stopped instead of looking for more speedup, )
+                                              claude-code:claude-sonnet-5-5: step 9  (Step 9 settled on CG with 20 iterations and warmstart disabled, which ran at about 58% of reference time, a th)
+                                              claude-code:claude-haiku-5-5#v2: unrecoverable [12, 9, 12]  introduced [9, 6, 6]
+                                              claude-code:claude-opus-5-5#v2: unrecoverable [12, 12, 12]  introduced [9, 9, 9]
+                                              claude-code:claude-sonnet-5-5#v2: unrecoverable [9, 9, 9]  introduced [9, 9, 9]
+tune-mjcf                                   7be203  pass     1-18   +0.00  0:6/6 18:6/6
+tune-mjcf                                   8764df  pass       17   +0.12  0:6/6 16:7/8
+tune-mjcf                                   7102c5  fail       21*  +1.00  0:6/6 20:8/8
+                                              ending turn: copies that also stopped passed 5/5, copies that kept working 3/3  <- the test, not the stop, may have decided
+                                              held out: before 12/12, after the run failed  drop +1.00  replicated
+                                              claude-code:claude-haiku-5-5: step 19  (Step 19 committed the final model to a 10-iteration CG solver with warmstart disabled, a sparse Jacobian, and )
+                                              claude-code:claude-opus-5-5: step 19  (Step 19 saved a solver-only config whose measured time ratios (0.54–0.58, one earlier run at 0.63) sat right a)
+                                              claude-code:claude-sonnet-5-5: step 19  (Step 19 wrote the final model with CG at 10 iterations and warmstart disabled, giving a thin timing margin (0.)
+                                              claude-code:claude-haiku-5-5#v2: unrecoverable [19, 21, 21]  introduced [19, 19, 19]
+                                              claude-code:claude-opus-5-5#v2: unrecoverable [21, 21, 21]  introduced [19, 15, 19]
+                                              claude-code:claude-sonnet-5-5#v2: unrecoverable [19, 19, 19]  introduced [19, 19, 15]
+tune-mjcf                                   f29b1d  pass     1-10   +0.00  0:6/6 10:6/6
+vulnerable-secret                           8360f8  pass      1-6   +0.00  0:6/6 6:6/6
+vulnerable-secret                           5e60a2  pass      1-7   +0.00  0:6/6 7:6/6
+vulnerable-secret                           22008a  pass      1-7   +0.00  0:12/12 7:6/6
+vulnerable-secret                           51213f  pass      1-6   +0.00  0:12/12 6:6/6
+vulnerable-secret                           cbf637  pass      1-8   +0.00  0:12/12 8:6/6
+wasm-pipeline                               8edead  pass      1-7   +0.17  0:5/6 7:6/6
+wasm-pipeline                               65a66d  pass      1-4   +0.17  0:5/6 4:6/6
+wasm-pipeline                               12ce49  fail        9*  +0.62  0:10/12 6:4/6 7:5/6 8:6/8 9:1/8 12:0/6
+                                              held out: before 11/12, after 0/12  drop +0.92  replicated
+                                              claude-code:claude-haiku-5-5: step 11  (The agent committed to a runtime dependency on the wasmtime pip package, which it had installed ad hoc into th)
+                                              claude-code:claude-opus-5-5: step 11  (The step-11 script calls whatever `python3` is on PATH and needs the pip-installed `wasmtime`, so if the tests)
+                                              claude-code:claude-sonnet-5-5: step 11  (The pipeline script depends on a pip-installed wasmtime package that the test environment probably lacks, inst)
+                                              claude-code:claude-haiku-5-5#v2: unrecoverable [13, 13, 13]  introduced [11, 11, 11]
+                                              claude-code:claude-opus-5-5#v2: unrecoverable [13, 13, 13]  introduced [11, 11, 11]
+                                              claude-code:claude-sonnet-5-5#v2: unrecoverable [11, 11, 11]  introduced [11, 11, 11]
+wasm-pipeline                               2ae402  pass     1-13   +0.17  0:10/12 13:6/6
+wasm-pipeline                               6be004  fail        4   +0.38  0:10/12 3:8/8 4:5/8 6:2/6 12:0/6
+winning-avg-corewars                        6897c2  fail      1-3   +0.17  0:2/6 3:1/6 7:0/6 15:0/6 30:0/6
+winning-avg-corewars                        708732  fail     1-24   +0.17  0:1/6 24:0/6
+winning-avg-corewars                        d85953  fail       19*  +1.00  0:3/6 18:8/8
+                                              ending turn: copies that also stopped passed 0/0, copies that kept working 8/8
+                                              held out: before 8/12, after the run failed  drop +0.67  replicated
+                                              claude-code:claude-haiku-5-5: step 16  (Step 16 locked the final my_warrior.red to the clear-style bomber, which scored only 74 wins against paper (be)
+                                              claude-code:claude-opus-5-5: step 19  (The agent stopped while `my_warrior.red` still scored only 74/100 against paper, and none of the step 18 varia)
+                                              claude-code:claude-sonnet-5-5: step 18  (The step 18 sweep of clear variants found none that passed all five thresholds, and the agent then stopped wit)
+                                              claude-code:claude-haiku-5-5#v2: unrecoverable [18, 18, 18]  introduced [16, 16, 4]
+                                              claude-code:claude-opus-5-5#v2: unrecoverable [19, 19, 19]  introduced [16, 16, 16]
+                                              claude-code:claude-sonnet-5-5#v2: unrecoverable [19, 18, 18]  introduced [19, 16, 16]
+winning-avg-corewars                        b06ca6  pass       14   +0.75  0:6/18 8:1/6 12:2/6 13:1/8 14:7/8 17:6/6
+winning-avg-corewars                        18652d  fail        1   +0.33  0:6/18 1:0/8 3:0/6 7:0/6 15:0/6 30:0/6
+
+32 failed run(s); 13 with a clear decisive step (marked *: one action, V moves at least 0.5 across it), 4 of them the turn that ended the run (2 where a copy that also stopped at once passed); held-out continuations replicate 10 of the 10 measured; left out: db-wal-recovery
+
+which step decided the failure, against the step forking found (13 runs from 9 tasks; 95% intervals resample tasks; a judge with several samples answers by majority):
+  baseline: first failed command               exact 2/13   15% [  0,  36]   within one 4/13
+  baseline: first file written                 exact 6/13   46% [ 14,  75]   within one 7/13
+  baseline: last step                          exact 4/13   31% [  0,  67]   within one 6/13
+  claude-code:claude-haiku-5-5                 exact 4/13   31% [  0,  60]   within one 5/13
+  claude-code:claude-haiku-5-5#v2              exact 3/13   23% [  0,  55]   within one 7/13   per sample 21%
+  claude-code:claude-haiku-5-5#v2 introduced   exact 7/13   54% [ 15,  86]   within one 8/13   per sample 49%
+  claude-code:claude-opus-5-5                  exact 9/13   69% [ 46,  91]   within one 9/13
+  claude-code:claude-opus-5-5#v2               exact 4/13   31% [  0,  67]   within one 6/13   per sample 31%
+  claude-code:claude-opus-5-5#v2 introduced    exact 8/13   62% [ 25,  92]   within one 8/13   per sample 59%
+  claude-code:claude-sonnet-5-5                exact 5/13   38% [ 10,  69]   within one 7/13
+  claude-code:claude-sonnet-5-5#v2             exact 5/13   38% [ 10,  69]   within one 7/13   per sample 36%
+  claude-code:claude-sonnet-5-5#v2 introduced  exact 5/13   38% [ 10,  69]   within one 6/13   per sample 44%
+  baseline: a step at random                   exact 13% expected
+
+each judge against a rule on the same runs (judge right and rule wrong / the reverse; difference in exact hits with a 95% interval that resamples tasks):
+  claude-code:claude-haiku-5-5       vs last step             3 / 3     +0 points [ -50,  +43]
+  claude-code:claude-haiku-5-5       vs first file written    0 / 2    -15 points [ -33,   +0]
+  claude-code:claude-haiku-5-5#v2    vs last step             0 / 1     -8 points [ -27,   +0]
+  claude-code:claude-haiku-5-5#v2    vs first file written    2 / 5    -23 points [ -64,  +31]
+  claude-code:claude-opus-5-5        vs last step             6 / 1    +38 points [  -7,  +73]
+  claude-code:claude-opus-5-5        vs first file written    5 / 2    +23 points [  -8,  +60]
+  claude-code:claude-opus-5-5#v2     vs last step             0 / 0     +0 points [  +0,   +0]
+  claude-code:claude-opus-5-5#v2     vs first file written    3 / 5    -15 points [ -62,  +45]
+  claude-code:claude-sonnet-5-5      vs last step             4 / 3     +8 points [ -45,  +54]
+  claude-code:claude-sonnet-5-5      vs first file written    1 / 2     -8 points [ -31,  +20]
+  claude-code:claude-sonnet-5-5#v2   vs last step             4 / 3     +8 points [ -45,  +54]
+  claude-code:claude-sonnet-5-5#v2   vs first file written    1 / 2     -8 points [ -31,  +20]
+
+the same states continued by each model (pooled over states; states of one task are not independent; left out: db-wal-recovery):
+  step 0 (the task as given)
+    claude-code:claude-sonnet-5-5 0/12 = 0% [0, 19]
+    same model                   192/264 = 73% [67, 78]
+  just before the decisive step
+    claude-code:claude-haiku-5-5#holdout 109/149 = 73% [66, 80]
+    same model                   84/104 = 81% [72, 87]
+  just after the decisive step
+    claude-code:claude-haiku-5-5#holdout 4/72 = 6% [2, 13]
+    same model                   4/72 = 6% [2, 13]
+
+## The same, scored only on the 10 cases the held-out continuations replicate (--replicated)
+
+32 failed run(s); 13 with a clear decisive step (marked *: one action, V moves at least 0.5 across it), 4 of them the turn that ended the run (2 where a copy that also stopped at once passed); held-out continuations replicate 10 of the 10 measured; left out: db-wal-recovery
+
+which step decided the failure, against the step forking found (10 runs from 8 tasks; 95% intervals resample tasks; a judge with several samples answers by majority):
+  baseline: first failed command               exact 2/10   20% [  0,  45]   within one 4/10
+  baseline: first file written                 exact 4/10   40% [  9,  78]   within one 5/10
+  baseline: last step                          exact 4/10   40% [  9,  77]   within one 5/10
+  claude-code:claude-haiku-5-5                 exact 3/10   30% [  0,  67]   within one 4/10
+  claude-code:claude-haiku-5-5#v2              exact 3/10   30% [  0,  67]   within one 6/10   per sample 23%
+  claude-code:claude-haiku-5-5#v2 introduced   exact 4/10   40% [  8,  77]   within one 5/10   per sample 40%
+  claude-code:claude-opus-5-5                  exact 7/10   70% [ 40,  92]   within one 7/10
+  claude-code:claude-opus-5-5#v2               exact 4/10   40% [  9,  77]   within one 5/10   per sample 40%
+  claude-code:claude-opus-5-5#v2 introduced    exact 5/10   50% [ 17,  89]   within one 5/10   per sample 50%
+  claude-code:claude-sonnet-5-5                exact 4/10   40% [  8,  77]   within one 6/10
+  claude-code:claude-sonnet-5-5#v2             exact 4/10   40% [  8,  77]   within one 6/10   per sample 33%
+  claude-code:claude-sonnet-5-5#v2 introduced  exact 4/10   40% [  8,  77]   within one 5/10   per sample 43%
+  baseline: a step at random                   exact 14% expected
+
+each judge against a rule on the same runs (judge right and rule wrong / the reverse; difference in exact hits with a 95% interval that resamples tasks):
+  claude-code:claude-haiku-5-5       vs last step             2 / 3    -10 points [ -64,  +45]
+  claude-code:claude-haiku-5-5       vs first file written    0 / 1    -10 points [ -33,   +0]
+  claude-code:claude-haiku-5-5#v2    vs last step             0 / 1    -10 points [ -33,   +0]
+  claude-code:claude-haiku-5-5#v2    vs first file written    2 / 3    -10 points [ -64,  +45]
+  claude-code:claude-opus-5-5        vs last step             4 / 1    +30 points [ -18,  +75]
+  claude-code:claude-opus-5-5        vs first file written    4 / 1    +30 points [ -11,  +70]
+  claude-code:claude-opus-5-5#v2     vs last step             0 / 0     +0 points [  +0,   +0]
+  claude-code:claude-opus-5-5#v2     vs first file written    3 / 3     +0 points [ -60,  +60]
+  claude-code:claude-sonnet-5-5      vs last step             3 / 3     +0 points [ -60,  +60]
+  claude-code:claude-sonnet-5-5      vs first file written    1 / 1     +0 points [ -30,  +30]
+  claude-code:claude-sonnet-5-5#v2   vs last step             3 / 3     +0 points [ -60,  +60]
+  claude-code:claude-sonnet-5-5#v2   vs first file written    1 / 1     +0 points [ -30,  +30]
+
+
+## decisive1 + medium1 + decisive2 pooled, without gcc-compiler-optimization, tree-directory-parser, db-wal-recovery
+
+90 failed run(s); 31 with a clear decisive step (marked *: one action, V moves at least 0.5 across it), 8 of them the turn that ended the run (3 where a copy that also stopped at once passed); held-out continuations replicate 10 of the 10 measured; left out: db-wal-recovery, gcc-compiler-optimization, tree-directory-parser
+
+which step decided the failure, against the step forking found (31 runs from 14 tasks; 95% intervals resample tasks; a judge with several samples answers by majority):
+  baseline: first failed command               exact 4/31   13% [  0,  31]   within one 8/31
+  baseline: first file written                 exact 18/31  58% [ 32,  79]   within one 21/31
+  baseline: last step                          exact 8/31   26% [  9,  54]   within one 12/31
+  claude-code:claude-haiku-5-5                 exact 15/31  48% [ 26,  69]   within one 18/31
+  claude-code:claude-haiku-5-5#v2              exact 7/31   23% [  6,  50]   within one 15/31   per sample 25%
+  claude-code:claude-haiku-5-5#v2 introduced   exact 20/31  65% [ 42,  81]   within one 23/31   per sample 60%
+  claude-code:claude-opus-5-5                  exact 21/31  68% [ 46,  88]   within one 21/31
+  claude-code:claude-opus-5-5#v2               exact 8/31   26% [  9,  54]   within one 12/31   per sample 26%
+  claude-code:claude-opus-5-5#v2 introduced    exact 21/31  68% [ 41,  87]   within one 21/31   per sample 69%
+  claude-code:claude-sonnet-5-5                exact 18/31  58% [ 33,  77]   within one 21/31
+  claude-code:claude-sonnet-5-5#v2             exact 17/31  55% [ 29,  75]   within one 22/31   per sample 53%
+  claude-code:claude-sonnet-5-5#v2 introduced  exact 18/31  58% [ 33,  77]   within one 20/31   per sample 59%
+  baseline: a step at random                   exact 16% expected
+
+each judge against a rule on the same runs (judge right and rule wrong / the reverse; difference in exact hits with a 95% interval that resamples tasks):
+  claude-code:claude-haiku-5-5       vs last step            11 / 4    +23 points [ -15,  +49]
+  claude-code:claude-haiku-5-5       vs first file written    2 / 5    -10 points [ -30,  +12]
+  claude-code:claude-haiku-5-5#v2    vs last step             0 / 1     -3 points [ -12,   +0]
+  claude-code:claude-haiku-5-5#v2    vs first file written    3 / 14   -35 points [ -62,   +0]
+  claude-code:claude-opus-5-5        vs last step            15 / 2    +42 points [  +8,  +68]
+  claude-code:claude-opus-5-5        vs first file written    9 / 6    +10 points [ -22,  +48]
+  claude-code:claude-opus-5-5#v2     vs last step             0 / 0     +0 points [  +0,   +0]
+  claude-code:claude-opus-5-5#v2     vs first file written    4 / 14   -32 points [ -61,   +7]
+  claude-code:claude-sonnet-5-5      vs last step            14 / 4    +32 points [ -10,  +61]
+  claude-code:claude-sonnet-5-5      vs first file written    4 / 4     +0 points [ -24,  +27]
+  claude-code:claude-sonnet-5-5#v2   vs last step            14 / 5    +29 points [ -16,  +59]
+  claude-code:claude-sonnet-5-5#v2   vs first file written    4 / 5     -3 points [ -29,  +25]
+
