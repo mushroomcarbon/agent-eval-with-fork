@@ -26,8 +26,10 @@ anything into).
 | Smoke test | `results/smoke-claude-code-haiku.txt`: `claude-haiku-5-5` through `--policy claude-code` on the three hand-written tasks; 30 runs, all scored, 29 passed |
 | Since then | the Terminal-Bench adapter, the adaptive schedule, a cap on states per trunk, resuming a trunk that a budget stopped |
 | Medium tasks | `results/medium1-claude-code-haiku.txt`: 62 Terminal-Bench tasks, Haiku through `claude -p`, one trunk each |
-| Decisive steps | `results/decisive1-claude-code-haiku.txt`: 127 Haiku trunks on the 26 tasks mixed at step 0, bisected to the step that decided each run; 25 failed runs (with medium1's) have a clear one, scored against three judge models and three rules. Review follow-ups (grader check, fresh-run control, reworded judges, null simulation): `results/review-followups-2026-11-28.txt`. `decisive2` (held-out continuations at every clear step) is running |
-| Not yet | a run through the API policy; an explanation for fresh runs passing more often than forks |
+| Decisive steps | `results/decisive1-claude-code-haiku.txt`: 127 Haiku trunks on the 26 tasks mixed at step 0, bisected to the step that decided each run; 25 failed runs (with medium1's) have a clear one, scored against three judge models and three rules. Review follow-ups (grader check, fresh-run control, reworded judges, null simulation): `results/review-followups-2026-11-28.txt` |
+| Held out | `results/decisive2-claude-code-haiku.txt`: 128 more trunks on 23 tasks with 12 held-out continuations each side of every clear decisive step; all 10 checked replicate |
+| Forks against fresh | `results/fork-vs-fresh-2026-12-02.txt`: 426 runs in the same windows, paired blocks last: no fork penalty (+1 point [−8, +10]) |
+| Not yet | a run through the API policy |
 
 The validation task keeps its state only in the memory of a daemon started during setup, so a fork that carried
 the filesystem but not the process would fail every test.
@@ -136,7 +138,10 @@ turn, it also splits the continuations from the last state: if a copy that also 
 test, not the stop, may have decided the run.
 
 `forkeval grader --tasks ... -k 8` checks that each task's test gives the same answer every time: it applies the
-reference solution once, forks the result k times and scores every copy.
+reference solution once, forks the result k times and scores every copy. A grader can also fail for a while: the
+tail of every test's output is saved as `data/transcripts/<run>.grade.txt`, and a pytest test that reaches no
+verdict (no summary, e.g. it could not install its dependencies) is run once more after 30 s and otherwise left
+unscored (`error` starts with `grader:`) instead of counted as a failure.
 
 `--swap-model` continues some of the same states with a second model: step 0 (once per task), and the states just
 before and just after each failed run's decisive step (`--swap-at after`: only the state just after).
@@ -179,7 +184,28 @@ write-up:
 wrong 10 times, the reverse once: +50 points [+8, +79]) but not the rule "the first file the agent wrote" (+6 [−23,
 +35]). Asked after which step the agent was unlikely to recover, Sonnet still matches the forks 12/18; Haiku and
 Opus almost always answer the last step (4/18). The search has a known false-positive rate on gradual runs (above),
-and the held-out continuations of `decisive2` (running) are the check on that.
+and the held-out continuations of `decisive2` are the check on that.
+
+**Held out (`decisive2`).** 128 more trunks on 23 tasks, 32 failed, 13 with a clear decisive step (9 tasks) once
+`db-wal-recovery` is left out: for one hour on 2026-12-01 its grader failed correct work (55 failed runs in that hour
+print the right answer; none outside it), and its three "decisive steps" were the only ones the held-out
+continuations did not confirm. Of the other 13, 10 have held-out continuations on both sides and all 10 replicate.
+On the 6 inside the run the search's own continuations went from 73% to 8% across the step and the held-out ones
+from 72% to 6%: here the search did not overstate the drop. Judges on these 13: Opus 9, Sonnet 5, Haiku 4; first
+file written 6, last step 4.
+
+| Pooled: decisive1 + medium1 + decisive2, 31 cases (14 tasks) | exact |
+|---|---|
+| Opus judge | 21 = 68% [46, 88] |
+| Sonnet judge | 18 = 58% [33, 77] |
+| Haiku judge | 15 = 48% [26, 69] |
+| first file written | 18 = 58% [32, 79] |
+| the last step | 8 = 26% [9, 54] |
+| a step at random | 16% expected |
+
+Opus against the last-step rule: +42 points [+8, +68]; against the first file written: +10 [−22, +48]. The
+judge ranking moves between samples; what holds in both is judges well above the last step and level with the
+first-file rule.
 
 **Second model.** From Haiku's exact state just after its decisive step, Sonnet finished 14/66 (21%) and Haiku 9/112
 (8%). Sonnet's passes all came from the 4 states where Haiku still recovered sometimes (14/24 there, 0/42 on the 7
@@ -191,8 +217,10 @@ is no stronger an agent in this setup and its 0/42 says nothing about a stronger
 forks. A direct test in one window (`results/fork-vs-fresh-2026-12-02.txt`) does not reproduce it: a few runs at a
 time, forks 12/30 and fresh 11/29 (+1 point [−20, +22], task-stratified); twelve at a time, forks 14/36 and fresh
 21/36 (−19 [−42, +3]). Forked sandboxes match fresh ones on every setting checked (CPUs, memory, limits,
-environment, clock, DNS). Pass rates drift between sessions by about as much as the original gap. A paired test
-(forks and fresh runs started together, in blocks) is running.
+environment, clock, DNS). Pass rates drift between sessions by about as much as the original gap. The paired test
+settles it: blocks of six forks and six fresh runs started at the same moment, 8 blocks a task, forks 77/149 and
+fresh 66/146 (+6 points [−4, +17]); all three phases, 426 runs: +1 [−8, +10]. No fork penalty; one larger than
+about 8 points is ruled out.
 
 ## Two ways to reach the model
 
@@ -219,6 +247,26 @@ with Claude. The CLI reports how full each is, and `--max-plan-use` (the 5-hour 
 it ends, and `--trunks`/`--fresh` are targets, so the same command picks up later where it stopped.
 
 Needs `zillion-asb` 0.5.0 or later (the first release with `fork`).
+
+## Related work
+
+- **Monte Carlo step values.** Math-Shepherd (Wang et al., ACL 2024, [arXiv:2312.08935](https://arxiv.org/abs/2312.08935))
+  labels each step of a math solution by completing it many times from there and training a process reward model on
+  the result; OmegaPRM (Luo et al., 2024, [arXiv:2406.06592](https://arxiv.org/abs/2406.06592)) finds the first wrong
+  step by binary search over such rollouts, which is what `--bisect` does on agent runs. VinePPO (Kazemnejad et al.,
+  ICML 2025, [arXiv:2410.01679](https://arxiv.org/abs/2410.01679)) replaces PPO's value network with the same
+  estimate. All three restart from text alone, which is exact for a chain of thought; an agent's state also lives in
+  a machine, and forking the VM is what makes the same estimate exact there.
+- **Finding the step that failed.** Who&When (Zhang et al., ICML 2025, [arXiv:2505.00212](https://arxiv.org/abs/2505.00212))
+  asks LLM judges which agent and which step caused a multi-agent failure, against human labels; step accuracy is
+  low. Naagarajan and Streif (2026, [arXiv:2610.16661](https://arxiv.org/abs/2610.16661)) show that a positional rule
+  (always the last, or first, step) explains much of the reported attribution accuracy, which is why the scores here
+  sit next to rule baselines. ReplayRCA (Canale and Soulis, 2026, [arXiv:2610.41025](https://arxiv.org/abs/2610.41025))
+  scores a diagnosis by restoring the environment before a step and replaying a fix, in a deterministic, generated
+  back-office world; here the ground truth comes from forks of a live VM on real, nondeterministic tasks.
+- **Judge plus rollouts.** ProVer (Jung et al., 2026, [arXiv:2609.36178](https://arxiv.org/abs/2609.36178)) lets a
+  judge propose the pivotal segment of an agent trajectory and verifies it with rollouts from its boundaries, for
+  credit assignment in RL. The judge-against-fork comparison here measures how often such a proposal is right.
 
 ## Layout
 

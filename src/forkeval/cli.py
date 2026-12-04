@@ -534,6 +534,8 @@ def _decisive(args: argparse.Namespace) -> int:
     if len(policies) < 2:
         return 0
     main_of = {t["id"]: t["policy"] for _, t in trunks}
+    left_out = {t["id"] for _, t in trunks if t["task_id"] in exclude}
+    rows = [r for r in rows if r["trunk"] not in left_out]
     moves = {}
     for _, t in trunks:
         if not t["outcome"]:
@@ -555,7 +557,8 @@ def _decisive(args: argparse.Namespace) -> int:
         agg = pooled.setdefault((where, who), [0, 0])
         agg[0] += r["passes"]
         agg[1] += r["n"]
-    print("\nthe same states continued by each model (pooled over states; states of one task are not independent):")
+    print("\nthe same states continued by each model (pooled over states; states of one task are not independent"
+          + (f"; left out: {', '.join(sorted(exclude))}" if exclude else "") + "):")
     for where in ("step 0 (the task as given)", "just before the decisive step", "just after the decisive step"):
         cells = [(who, x, n) for (wh, who), (x, n) in sorted(pooled.items()) if wh == where]
         if cells:

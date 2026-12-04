@@ -120,6 +120,10 @@ class Store:
             for m in messages:
                 f.write(json.dumps(m, ensure_ascii=False) + "\n")
 
+    def save_grade_log(self, run_id: str, text: str) -> None:
+        """The tail of the task's test output for a run, next to its transcript."""
+        (self.dir / "transcripts" / f"{run_id}.grade.txt").write_text(text)
+
     def load_transcript(self, run_id: str) -> list[Message]:
         path = self.dir / "transcripts" / f"{run_id}.jsonl"
         return [json.loads(line) for line in path.read_text().splitlines() if line]

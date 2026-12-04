@@ -1,8 +1,8 @@
-# Work report: forkeval, an agent eval harness built on sandbox fork (2026-11-13 to 2026-12-02)
+# Work report: forkeval, an agent eval harness built on sandbox fork (2026-11-13 to 2026-12-04)
 
 | | |
 |---|---|
-| **Status** | **Partly done.** Harness built and validated; medium1 complete (62 tasks); `decisive1` complete with its top-up (127 trunks, 25 clear decisive steps, judges scored); review follow-ups done 2026-11-28 (grader check, fresh-run control, reworded judges, null simulation); `decisive2` (held-out continuations) running |
+| **Status** | **Partly done.** Harness built and validated; medium1 complete (62 tasks); `decisive1` complete with its top-up (127 trunks, 25 clear decisive steps, judges scored); review follow-ups done 2026-11-28 (grader check, fresh-run control, reworded judges, null simulation); `decisive2` (held-out continuations) complete 2026-12-03; paired fork/fresh test complete (no fork penalty); prior work cited |
 | **Trigger** | The operator wanted a resume project that uses the platform's new `fork` (2026-11-12): an eval harness that measures where agent runs get decided |
 | **Commits** | 30 in `mushroomcarbon/agent-eval-with-fork`, all pushed; `48ff58a` stage 0 … the review follow-ups; full list in §3.10 |
 | **Deployed** | Nothing deployed. Runs use the dev platform as an ordinary tenant, public SDK only |
@@ -51,8 +51,15 @@
   - fresh-run control on the 7 swap tasks: Sonnet 21/42, Haiku 32/42, so the swap result says nothing about a
     stronger model; and Haiku passed 76% fresh against 54% of its step-0 forks;
   - a same-window test does not reproduce that gap: forks 12/30 vs fresh 11/29 at low load, 14/36 vs 21/36 at
-    high load (pooled −10 points [−25, +5]); a paired test is running;
+    high load (pooled −10 points [−25, +5]);
   - null simulation: on gradual runs the search calls an interior step clear 5–38% of the time.
+- **Paired fork/fresh test** (2026-12-02/03, §3.11): forks 77/149, fresh 66/146 started in the same blocks, +6
+  points [−4, +17]; all three phases (426 runs) +1 [−8, +10]. No fork penalty; the original gap was drift.
+- **decisive2** (2026-11-27 to 12-03, §3.11, 128 trunks, $42.52): db-wal-recovery out (its grader failed correct work
+  for an hour on 12-01; forkeval now keeps grader output and leaves no-verdict tests unscored); 13 clear cases, 10
+  checked by held-out continuations, 10 replicate; inside the run search 73% → 8%, held out 72% → 6%. Pooled with
+  decisive1 (31 cases, 14 tasks): Opus 21, Sonnet 18, Haiku 15, first file written 18, last step 8; Opus vs last
+  step +42 [+8, +68], vs first file +10 [−22, +48].
 
 ## 3. What we did
 
@@ -241,7 +248,7 @@
   grader noise in the gcc ending-turn cases; the search selects the biggest move, so its continuations overstate it;
   weak baselines (first file written scores 15/25); no control for the swap; the judge question asked about an ideal
   agent; an unusual policy (`claude -p`). It also asked for prior work to be cited (OmegaPRM, Math-Shepherd, VinePPO,
-  Who&When; not yet checked).
+  Who&When; checked and cited 2026-12-04, §3.11).
 - **Built** (`39de1ae`): `forkeval grader`; `--holdout-k` (continuations at each side of a clear step recorded as
   `<policy>#holdout`, never used by the search) and `decisive --replicated`; judge `--prompt-version 2 --samples 3`
   (`introduced` and `unrecoverable`, majority vote, ties to the earlier step); the first-file-written baseline;
@@ -312,7 +319,88 @@
   resumed 2026-12-01 after the weekly reset. First held-out numbers: just before the step, search 17/24, held
   out 14/29.
 
-### 3.10 Commits
+### 3.11 Paired fork/fresh test, decisive2, grader failures, prior work (2026-12-02 to 12-04)
+
+- **Paired fork/fresh** (`forkfresh2-F`/`-R`, `results/fork-vs-fresh-2026-12-02.txt`). Each block: 6 continuations of
+  one step-0 branch point and 6 fresh boxes started at the same moment; two blocks at a time (24 runs), 8 model
+  slots, 8 blocks a task on dna-insert, adaptive-rejection-sampler, solve-sudoku. 2026-12-02 22:00 to 12-03 04:21,
+  $12.98. 29 runs unscored, all stopped by the five-hour guard (F 13, R 16).
+
+| task | fork | fresh |
+|---|---|---|
+| adaptive-rejection-sampler | 29/53 | 25/50 |
+| dna-insert | 33/48 | 27/48 |
+| solve-sudoku | 15/48 | 14/48 |
+| total | 77/149 = 52% | 66/146 = 45% |
+
+  Fork − fresh, mean over tasks, runs resampled within task and arm: +6 points [−4, +17]. All three phases (strata
+  task × phase, weighted by runs; forks 103/215, fresh 98/211): +1 [−8, +10]. Reading: no fork penalty; a penalty
+  over about 8 points is excluded. Phase 2's −19 was noise; the 76%-vs-54% gap compared sessions.
+- **decisive2** (`results/decisive2-claude-code-haiku.txt`): 2026-11-27 to 12-03, 16 windows, 2399 runs, 128 trunks
+  (95 passed), 228.0M tokens, $42.52; judges v1 and v2 on its clear cases 2026-12-03 (144 v2 answers).
+- **Grader failure window.** The three db-wal-recovery cases (step 1, drops +0.71 to +0.83) were the only ones held
+  out did not replicate, and in the wrong direction (held out before 0–4/12, after 7–9/12). Pass rates of
+  db-wal-recovery by start time: 6/7 at 13:50, then 1/21, 0/30, 1/22, 0/2, 1/24 from 14:10 to 15:00, then 17/30 and
+  17/19. Other tasks in the window were unaffected (adaptive-rejection-sampler 4/6, 1/6, 3/6, 2/2). 55 failed runs,
+  all started 14:06–15:10, print the correct 11-record `recovered.json` (the test reads only that file); none
+  outside the window does. One state: search continuations 0/8 at 14:28–14:42, held out 7/12 at 15:10–15:17. Both
+  graders install curl, uv and pytest from the network with the same base image, so a plain network outage does not
+  explain why only one task was hit; grader output was not stored, so the cause is unknown. The three trunks
+  themselves were graded inside the window. db-wal-recovery is left out (`--exclude`).
+- **Built**: `score()` saves the last 8000 bytes of the test output as `transcripts/<run>.grade.txt`;
+  `pytest_verdict()` returns None when pytest reached no verdict (no summary or no test in it); such a run is graded
+  once more after 30 s and otherwise recorded unscored with `error` `grader: ...` instead of as a failure. A timed-out
+  test still counts as a failure (the agent's program may hang). `decisive --exclude` now also applies to the pooled
+  per-model section. 64 tests.
+- **Held out, without db-wal** (13 clear cases, 9 tasks; 4 ending-turn): 10 measured on both sides, 10 replicate; 3
+  adaptive-rejection-sampler cases lost their 'after' snapshot in the sandbox-limit fix. Inside the run (6 cases):
+  search 35/48 → 4/48, held out 52/72 → 4/72. Ending turn (4): held out before 43/48. So on these runs the search's
+  selection did not inflate the drop measurably; the null simulation's false-positive rate concerns gradual runs,
+  and none of the 10 looked gradual to held-out continuations.
+
+| decisive2, 13 cases (9 tasks) | exact | on the 10 replicated |
+|---|---|---|
+| Opus judge | 9 = 69% [46, 91] | 7 |
+| Sonnet judge | 5 = 38% [10, 69] | 4 |
+| Haiku judge | 4 = 31% [0, 60] | 3 |
+| v2 introduced (Haiku / Opus / Sonnet) | 7 / 8 / 5 | 4 / 5 / 4 |
+| first file written | 6 = 46% [14, 75] | 4 |
+| last step | 4 = 31% [0, 67] | 4 |
+| random | 13% | 14% |
+
+| pooled: decisive1 + medium1 + decisive2 (gcc, tree, db-wal out), 31 cases, 14 tasks | exact |
+|---|---|
+| Opus judge | 21 = 68% [46, 88] |
+| Sonnet judge | 18 = 58% [33, 77] |
+| Haiku judge | 15 = 48% [26, 69] |
+| v2 introduced (Haiku / Opus / Sonnet) | 20 / 21 / 18 |
+| first file written | 18 = 58% [32, 79] |
+| last step | 8 = 26% [9, 54] |
+| first failed command | 4 = 13% |
+| random | 16% |
+
+  Paired: Opus vs last step 15/2, +42 [+8, +68]; vs first file 9/6, +10 [−22, +48]. Sonnet vs last step +32 [−10,
+  +61], vs first file 0. Judge ranking flips between decisive1 (Sonnet first) and decisive2 (Opus first); stable:
+  judges ≫ last step, ≈ first file written.
+- **Prior work** (checked 2026-12-04):
+  - Math-Shepherd (Wang et al., ACL 2024, arXiv:2312.08935): per-step labels for math solutions from Monte Carlo
+    completions, to train a PRM without human labels.
+  - OmegaPRM (Luo et al., 2024, arXiv:2406.06592): MCTS plus binary search for the first wrong step in a chain of
+    thought; 1.5M labels. Same search idea as `--bisect`.
+  - VinePPO (Kazemnejad et al., ICML 2025, arXiv:2410.01679): Monte Carlo value estimates from intermediate states
+    replace PPO's value network. All three resample from a text prefix; forkeval's addition is an exact restart of
+    an environment state (VM with memory), on realistic tasks.
+  - Who&When (Zhang et al., ICML 2025, arXiv:2505.00212): failure attribution in multi-agent systems against human
+    labels (184 failures); step-level accuracy of LLM judges low. Our ground truth is counterfactual, not annotated.
+  - Naagarajan and Streif (2026, arXiv:2610.16661): positional rules (always last / first step) explain much of
+    attribution accuracy; report gain over the best structural baseline. Supports our first-file / last-step rules.
+  - ReplayRCA (Canale and Soulis, 2026, arXiv:2610.41025): diagnoses scored by restoring the environment before a
+    step and replaying a fix, in a deterministic generated environment (OpsWorld). Closest in spirit; differs in the
+    environment (real, nondeterministic tasks needing a VM fork) and in measuring V along the run.
+  - ProVer (Jung et al., 2026, arXiv:2609.36178): a judge proposes pivotal segments, boundary rollouts verify them,
+    for GRPO credit assignment. Our judge-vs-fork numbers are a measure of how often such a proposal is right.
+
+### 3.12 Commits
 
 `48ff58a` stage 0 · `1e12f75` design · `b6a1d1f` claude-code policy · `bb86b1b` smoke test · `f1bed72` README ·
 `042a8a7` Terminal-Bench adapter · `94c06f7` top-up runs · `1b7dccd` list-price cost · `a8259db` plan guard · `e5b071e`
@@ -321,7 +409,8 @@ README · `d1bfd71` variance split, pilot1 · `01dffee` soundness results · `5d
 `9b74cb6` medium1 results · `2557eb9` decisive steps, swap, judge · `a1a4bad` shared step 0 · `46e2315` README ·
 `ef7ed14` `--swap-at` · `a3f3d6f` work log · `3602cdc` decisive1 results (interim) · `e8bf07c` decisive1 with the top-up ·
 `39de1ae` review follow-ups (grader, holdout, judge v2, baselines, clustered intervals, null simulation) · the re-scored
-results (`e282f8e`) · `262b01c` kept-snapshot accounting · the fork-against-fresh write-up.
+results (`e282f8e`) · `262b01c` kept-snapshot accounting · `d15ccf7` fork-against-fresh write-up · grader output and no-verdict handling, decisive2
+and paired-test results, prior work (2026-12-04).
 
 Platform "files" (CLAUDE.md's six): not applicable. This is a separate repo that only consumes the public SDK; no API
 surface changed.
@@ -330,7 +419,7 @@ surface changed.
 
 | Check | Result |
 |---|---|
-| Unit tests (`pytest`, fakes; no platform or model) | 62 passed |
+| Unit tests (`pytest`, fakes; no platform or model) | 64 passed |
 | Synthetic validation on real forks | true V inside the 95% interval at 64/64 states |
 | Real model, real platform | smoke test 30/30 scored; medium1 62/62 tasks complete |
 | Keep/resume across windows | exercised in medium1's chain (8 windows); snapshots survived about 2 days |
@@ -339,27 +428,26 @@ surface changed.
 | decisive1 on the platform | 127 trunks over 9 windows, 126 scored; resume across windows, the re-cut mid-run and the top-up worked |
 | Grader check | 26 tasks × 8 copies scored; 25 deterministic passes, gcc 0/8 |
 | Judge v2 | 225 answers (3 models × 3 samples × 25 runs), all parsed |
-| Holdout on the platform | decisive2: held-out continuations recorded under `#holdout` at its first clear cases |
+| Holdout on the platform | decisive2: 294 held-out continuations at 13 of 16 clear cases, 1 stopped by the plan guard, none errored |
+| Paired fork/fresh | 295 runs scored, 29 stopped by the plan guard, none errored |
+| Grader-failure handling | unit test: a test with no pytest verdict is run twice, logged, left unscored; not yet seen live |
 
-## 5. Status (2026-12-02)
+## 5. Status (2026-12-04)
 
-- Written up: decisive1, the review follow-ups, the same-window fork-against-fresh test; README, results files, this
-  entry, BLOG.md and the report page updated.
-- Running (`forkdiag/run3.sh`): the paired fork/fresh blocks once decisive2's current window ends, then the decisive2
-  chain again (at most 80% of the 5-hour window; the weekly guard is 95% for the paired test, operator 2026-11-28).
+- Written up: decisive1, the review follow-ups, the fork-against-fresh tests (paired test included), decisive2,
+  prior work; README, results files, this entry, BLOG.md and the report page updated.
+- Nothing running. Weekly plan use 39% after the runs.
 - The dev test tenant's sandbox limit is still 200.
 
 ## 6. Still to do
 
-1. Finish `decisive2`; score judges on its replicated cases (`decisive --replicated`).
-2. Finish the paired fork/fresh test; if forks still come out lower under load, test load against the model queue
-   (same load, enough model slots) and look at the restore path.
-3. Check and cite prior work (OmegaPRM, Math-Shepherd, VinePPO, Who&When).
-4. **Operator:** roll the dev tenant limit back to the default once the runs end.
-5. **Operator:** publish the SDK release with `fork` (Python 0.5.0 / TypeScript 0.6.0) and decide whether the repo goes
+1. More clear cases (31 rank judges against the last step, not against each other); any new run now keeps grader
+   output, so a grader window like db-wal's would show.
+2. **Operator:** roll the dev tenant limit back to the default once the runs end.
+3. **Operator:** publish the SDK release with `fork` (Python 0.5.0 / TypeScript 0.6.0) and decide whether the repo goes
    public. Until then nobody else can run it.
-6. A run through `--policy anthropic` once an API key is available, so the results speak about a standard agent loop.
-7. Parked (operator, 2026-11-25): training a small process reward model on fork labels, with forks run through a
+4. A run through `--policy anthropic` once an API key is available, so the results speak about a standard agent loop.
+5. Parked (operator, 2026-11-25): training a small process reward model on fork labels, with forks run through a
    cheaper API (DeepSeek, estimated $100–250 for ~10k labelled states).
 
 ## 7. Operating it

@@ -73,6 +73,19 @@ async def test_step_limit_ends_a_run_and_it_is_still_scored(tmp_path):
     assert (row["outcome"], row["stop"], row["steps"]) == (0, "step_limit", 2)
 
 
+async def test_a_test_that_reaches_no_verdict_leaves_the_run_unscored(tmp_path, monkeypatch):
+    import forkeval.runner as runner_mod
+    monkeypatch.setattr(runner_mod, "GRADER_RETRY_S", 0)
+    task = Task(id="gates", instruction="x", test="run-tests", test_parser="pytest", max_steps=1)
+    runner, store = make(tmp_path, GatesPolicy([1.0], seed=0))
+    await runner.fresh(task)
+    row = store.db.execute("SELECT id, outcome, error FROM runs").fetchone()
+    assert row["outcome"] is None and row["error"].startswith("grader: the test reached no verdict")
+    assert (tmp_path / "transcripts" / f"{row['id']}.grade.txt").read_text().startswith("exit code: 0")
+    box_commands = [c for b in FakeBox.by_id.values() for c, _, _ in b.state.get("commands", []) if c == "run-tests"]
+    assert len(box_commands) == 2  # tried twice
+
+
 class Costly(GatesPolicy):
     async def act(self, messages):
         t = await super().act(messages)

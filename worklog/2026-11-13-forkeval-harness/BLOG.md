@@ -1,6 +1,6 @@
 # Where do AI agent runs go wrong? Copy the computer mid-run and find out
 
-*2026-11-13 to 2026-11-28. Technical detail, commits and verification: [TECHNICAL.md](TECHNICAL.md).*
+*2026-11-13 to 2026-12-04. Technical detail, commits and verification: [TECHNICAL.md](TECHNICAL.md).*
 
 **TL;DR.** We built forkeval, a tool for testing AI agents. It answers a question ordinary benchmarks can't: at what
 moment did this run become a success or a failure? It works by freezing an agent's computer partway through a task,
@@ -9,10 +9,16 @@ making exact copies of it, and letting the agent finish from each copy many time
 - On 62 programming tasks, about half of the uncertainty is gone by the agent's fourth action.
 - Many failures come down to one action we can point at. Some of those are the agent declaring "done" while
   copies of its computer from just before went on to pass.
-- AI judges reading the transcript point at the same action as the copies about two times in three. That beats
-  "blame the last step" but not a simple rule, "blame the first file the agent wrote".
+- AI judges reading the transcript point at the same action as the copies about six times in ten (the best,
+  Opus, 21 of 31). That beats "blame the last step" but not clearly a simple rule, "blame the first file the agent
+  wrote".
+- A second experiment checked those decisive actions with fresh copies the search never saw. Every one that
+  could be checked held up.
+- Copying the computer doesn't change how runs turn out: in a paired test of 426 runs, copies and runs from
+  scratch pass equally often.
 - A critical review and a control run found problems with our first write-up: a broken test, a missing
-  baseline, and a comparison between models that didn't hold. The story below includes them.
+  baseline, and a comparison between models that didn't hold. Later a test that failed correct work for an hour
+  turned up too. The story below includes them.
 - Aside: Claude Sonnet, the bigger model at about nine times the price per run, did no better than Claude Haiku on
   these tasks in our setup.
 
@@ -71,14 +77,18 @@ What it found:
 ## Is this new, and is it useful?
 
 We looked at this critically. The basic idea, estimating your chances by finishing from the middle many times, is old.
-Researchers use it to train AI models that score individual steps, and to search over agent actions. Some companies
-also sell virtual machine copying for AI agents. What's new here is doing it exactly and cheaply on realistic
-computer tasks, with careful statistics. The headline number above ("decided gradually") is honest but modest.
+Math-Shepherd and OmegaPRM use it to label each step of a math solution as good or bad, to train models that grade
+reasoning step by step; OmegaPRM even finds the first bad step by halving, as our search does. VinePPO uses the
+same estimate to train models with reinforcement learning. All of them restart from text, which is exact when the
+whole state is text. An agent's state is also a computer, and that is the part forking adds. Some companies also
+sell virtual machine copying for AI agents. What's new here is doing it exactly and cheaply on realistic computer
+tasks, with careful statistics. The headline number above ("decided gradually") is honest but modest.
 
 So we picked two follow-up questions that only an exact copy can answer.
 
 **1. Can an AI judge find the decisive mistake by reading the transcript?** A common way to debug agents today is to
-ask a stronger model to read a failed run and say where it went wrong. Forking gives an answer that doesn't rely on
+ask a stronger model to read a failed run and say where it went wrong. A benchmark called Who&When measures this
+against human labels, and judges do badly at naming the step. Forking gives an answer that doesn't rely on
 anyone's reading: the action across which the chance of success fell off a cliff. We built a search that finds that
 action cheaply. It measures the start and the end, then keeps halving the stretch where the chance moved most, so
 measuring a 20-step run takes about six frozen states, not twenty. Then we compared the result with what AI judges
@@ -97,7 +107,8 @@ That looked good. Then we asked a separate AI reviewer (Opus) to tear the result
   at the same point as the original sometimes passed. The test decided those runs, not the agent.
 - **Three more cases were the agent refusing the task**, which is a decisive step of a kind, but not an interesting one.
 - **We hadn't tried a smarter dumb rule.** "Blame the first file the agent wrote" gets 15 of 25, almost as many as
-  the best judge.
+  the best judge. A recent paper makes the same point about attribution benchmarks in general: simple position
+  rules explain much of what judges score.
 - **The search flatters itself.** It hunts for the biggest drop it can see, so the drop it reports is partly luck.
   We simulated runs where the chance of success fades evenly, with no single decisive step, and the search still
   called a step inside the run "clear" up to a third of the time.
@@ -117,8 +128,23 @@ the copies taken just after that step pass far less often, but every judge point
 wrote down its guess. Judges anchor on visible moments. The copies measure something else: when the run stopped
 being rescuable.
 
-To fix the self-flattery, a second experiment is running. For every clear decisive step it finds, it runs twelve
-more copies on each side that the search never sees, and only keeps cases those copies confirm.
+To fix the self-flattery, we ran a second experiment: 128 more runs on 23 tasks. For every clear decisive step the
+search found, twelve more copies on each side that the search never sees. It found 13 clear cases. Ten could be
+checked this way, and all ten held up. On the six inside a run, the search's own copies went from 73% before the
+step to 8% after it, and the unseen ones from 72% to 6%. The luck we worried about didn't show up here.
+
+It found a different problem first. Three more "decisive steps", all on a database-recovery task, failed the check
+badly: the unseen copies did better after the step than before it. The cause was the test, not the agent. For about
+an hour on 1 December, that task's test failed correct work: 55 failed runs in that hour show the agent printing
+exactly the right answer, and no failed run outside the hour does. Copies of one frozen state failed 8 times out
+of 8 at 14:30 UTC and passed 7 of 12 at 15:15. We hadn't kept the test's output, so we can't say what broke. The tool now saves it, and
+a test that never reaches a verdict is run again and otherwise left unscored, not counted as the agent's failure.
+We left that task out.
+
+Pooling both experiments gives 31 cases on 14 tasks. Opus names the copies' step 21 times, Sonnet 18, Haiku 15;
+"blame the first file written" gets 18, "blame the last step" 8, and guessing about 5. Which judge comes top
+changes between experiments. What doesn't change: judges are well ahead of "blame the last step" and level with
+the one-line rule.
 
 **2. Can a different model rescue a model's mistake?** Take the exact computer state just after Claude Haiku's
 decisive mistake and hand it to Claude Sonnet. No ordinary benchmark can ask this, because it can't recreate that
@@ -160,12 +186,15 @@ copies hit. Then the runs:
 | a few at a time | 11 of 29 (38%) | 12 of 30 (40%) | +1 point [−20, +22] |
 | twelve at a time | 21 of 36 (58%) | 14 of 36 (39%) | −19 points [−42, +3] |
 
-At low load, copies and fresh runs are the same. Under load the copies come out lower, but not by a margin the
-sample can tell from chance, and the fresh runs themselves moved 20 points between the two halves of the test. The
-76% from the day before is not reproduced: fresh runs on the same tasks now pass 38–58%. The likeliest reading is
-that pass rates drift between sessions and small samples exaggerate it, so the first comparison set fresh runs
-from a good day against copies from other days. A larger paired test, copies and fresh runs started at the same
-moment in blocks, is running to pin it down.
+At low load, copies and fresh runs are the same. Under load the copies came out lower, but not by a margin the
+sample could tell from chance, and the fresh runs themselves moved 20 points between the two halves of the test.
+The 76% from the day before wasn't reproduced either: fresh runs on the same tasks passed 38–58%.
+
+So we ran a bigger, cleaner test: blocks of six copies and six runs from scratch, started at the same moment, eight
+blocks per task. Copies passed 77 of 149, runs from scratch 66 of 146: the copies came out 6 points ahead, within
+chance (−4 to +17). Across all 426 runs of the three tests the difference is 1 point (−8 to +10). Copying the
+computer doesn't change how runs turn out. What changes is the day: pass rates drift between sessions, and the
+first comparison set runs from scratch on a good day against copies from other days.
 
 ## How it went
 
@@ -189,6 +218,6 @@ moment in blocks, is running to pin it down.
 
 ## Next
 
-The second experiment, with held-out copies at every decisive step and no Sonnet, runs through next week on the
-same subscription. After that: find out why runs from scratch pass more often than copies, and repeat a run through
-the regular API instead of the command-line tool.
+Repeat a run through the regular API instead of the command-line tool, and measure judges on more cases: 31 is
+enough to rank judges against "blame the last step", not against each other. Further reading: Math-Shepherd,
+OmegaPRM, VinePPO, Who&When, ReplayRCA and ProVer, with links in TECHNICAL.md.
