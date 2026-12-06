@@ -9,27 +9,47 @@ along real runs,
     V(s_t) = P(the run ends in success | it is in state s_t)
 
 by forking the sandbox at `s_t` (an exact copy of the live VM, memory included) and letting `k` independent
-continuations finish from it. From that one quantity come value curves along each run, the share of the outcome
-that is already settled by each step, and the usual pass rates with honest intervals. The design, the statistics
-and the plan are in [DESIGN.md](DESIGN.md).
+continuations finish from it. From that one quantity come value curves along each run, the step at which a failed
+run was lost, and the usual pass rates with honest intervals. The design and the statistics are in
+[DESIGN.md](DESIGN.md).
+
+## What it found
+
+Claude Haiku 5.5 on 90 Terminal-Bench tasks: 6,643 runs from 3,652 forked states, 691M tokens (about $147 at API
+prices, run on a Claude subscription).
+
+- **Forks are fair.** A forked copy finishes like a fresh start of the same state: in paired blocks started at the
+  same moment, forks passed 77/149 and fresh runs 66/146, and over all 426 runs the gap is +1 point [−8, +10].
+  An earlier 22-point gap was pass rates drifting between sessions.
+- **Many failed runs are lost at one step, and the forks find it.** A bisection over states finds an action across
+  which V falls by at least 0.5 in 31 failed runs on 14 tasks. On a held-out sample every such step that could be
+  checked (10 of 10) replicated with fresh continuations, and those showed the same drop (72% to 6%) as the search's
+  own (73% to 8%).
+- **LLM judges are about as good as a one-line rule at naming that step.** Shown the transcript, Opus names the
+  step the forks found in 21 of 31 cases (68% [46, 88]), Sonnet 18, Haiku 15. "The first file the agent wrote"
+  gets 18; "the last step", the usual guess, gets 8. Judges clearly beat the last step (+42 points [+8, +68]) but
+  cannot be told apart from the first-file rule (+10 [−22, +48]), and their order changes between samples.
+- **Graders fail too.** One task's test failed correct work for an hour, and another's fails its own reference
+  solution; both would have passed as agent failures. Grader output is now kept and a test that reaches no verdict
+  is left unscored.
+
+Telling the judges from the rule apart would take roughly 350 cases, about ten times this study.
 
 ## Status
 
-Stage 0 of 4: the pipeline works end to end on real sandboxes and real forks, validated against a synthetic
-agent whose true V is known in closed form, and smoke-tested with a real model (30 runs, not enough to read
-anything into).
+Complete for Haiku through `claude -p`. The pipeline was validated first on a synthetic agent whose true V is known
+in closed form; every experiment's raw output is under `results/`.
 
 | | |
 |---|---|
-| Built | task format, agent loop (model + `shell` + `write_file`), trunk / branch point / continuation runner, SQLite store with transcripts, Jeffreys intervals, unbiased decided-by-step estimator, hierarchical bootstrap, token budget, CLI |
+| Built | task format, agent loop (model + `shell` + `write_file`), trunk / branch point / continuation runner, Terminal-Bench adapter, adaptive and bisecting schedules, judges and rule baselines, SQLite store with transcripts and grader output, Jeffreys intervals, unbiased decided-by-step estimator, task-level bootstrap, token and plan-usage budgets, CLI |
 | Validated | `results/stage0-validation-gates.txt`: 16 trunks, 64 branch points, 384 continuations, 36 fresh runs. True V inside the 95% interval at 64 of 64 states; decided-by-step 34% [2, 61] and 77% [53, 96] against true 25% and 80%; step-0 forks 42/96 and fresh runs 14/36 against a true pass rate of 50.4% |
 | Smoke test | `results/smoke-claude-code-haiku.txt`: `claude-haiku-5-5` through `--policy claude-code` on the three hand-written tasks; 30 runs, all scored, 29 passed |
-| Since then | the Terminal-Bench adapter, the adaptive schedule, a cap on states per trunk, resuming a trunk that a budget stopped |
 | Medium tasks | `results/medium1-claude-code-haiku.txt`: 62 Terminal-Bench tasks, Haiku through `claude -p`, one trunk each |
 | Decisive steps | `results/decisive1-claude-code-haiku.txt`: 127 Haiku trunks on the 26 tasks mixed at step 0, bisected to the step that decided each run; 25 failed runs (with medium1's) have a clear one, scored against three judge models and three rules. Review follow-ups (grader check, fresh-run control, reworded judges, null simulation): `results/review-followups-2026-11-28.txt` |
 | Held out | `results/decisive2-claude-code-haiku.txt`: 128 more trunks on 23 tasks with 12 held-out continuations each side of every clear decisive step; all 10 checked replicate |
 | Forks against fresh | `results/fork-vs-fresh-2026-12-02.txt`: 426 runs in the same windows, paired blocks last: no fork penalty (+1 point [−8, +10]) |
-| Not yet | a run through the API policy |
+| Not done | a run through `--policy anthropic` (built and unit-tested, not run at scale) |
 
 The validation task keeps its state only in the memory of a daemon started during setup, so a fork that carried
 the filesystem but not the process would fail every test.
@@ -158,7 +178,7 @@ before and just after each failed run's decisive step (`--swap-at after`: only t
 The decided-by-step estimator assumes the measured states were not chosen by looking at the data, which the
 bisection does; use it on runs without `--bisect`.
 
-### Results so far
+### Results in detail
 
 `results/decisive1-claude-code-haiku.txt`, `results/review-followups-2026-11-28.txt`. Of 58 failed Haiku runs, 25
 have a clear decisive step (13 tasks), 10 of them the turn that ended the run. Two corrections since the first
