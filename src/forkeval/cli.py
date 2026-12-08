@@ -580,7 +580,7 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--flavor", default="medium", help="sandbox size for --format tbench tasks")
         p.add_argument("--max-steps", type=int, default=30, help="step limit for --format tbench tasks")
         p.add_argument("--data", default="data")
-        p.add_argument("--concurrency", type=int, default=2, help="tasks in flight at once")
+        p.add_argument("--concurrency", type=int, default=1, help="tasks in flight at once")
 
     run = sub.add_parser("run", help="run trunks (with branch points and continuations) and fresh runs")
     task_args(run)
@@ -594,9 +594,9 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--fresh", type=int, default=0, help="ordinary runs each task should end up with, for the fork-against-fresh check")
     run.add_argument("-k", type=int, default=6, help="continuations per branch point")
     run.add_argument("--schedule", default="every", help='"every", "grid", or steps like "0,2,5"')
-    run.add_argument("--max-sandboxes", type=int, default=45,
+    run.add_argument("--max-sandboxes", type=int, default=10,
                      help="sandboxes this run may hold at once, suspended branch points included; "
-                          "keep it under the tenant's limit")
+                          "keep it under the account's limit (10 on a beta account)")
     run.add_argument("--adaptive", action="store_true",
                      help="run continuations in step order and stop after the first state whose continuations "
                           "all end the way the trunk did; later states are recorded as skipped")

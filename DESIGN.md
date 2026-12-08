@@ -25,7 +25,7 @@ That one quantity gives the three results the project is for:
 
 Why a fork and not a replay: re-running the same commands from scratch does not reproduce `s_t` when the task has
 live processes, timing, or anything the agent started in the background, and it costs the whole prefix again. A
-fork is the exact state, in about a second. How often replay fails to reproduce the state is itself measured (§6).
+fork is the exact state, in 1.5–2.5 s. How often replay fails to reproduce the state is itself measured (§6).
 
 ## 2. Decisions already made
 

@@ -2,6 +2,10 @@
 
 Where do agent runs get decided?
 
+A personal research project by Andrew Goh, who builds [Zillion](https://zillion.network/)'s sandbox service. Every
+run here used a development deployment of that service through its public Python SDK
+([`zillion-asb`](https://pypi.org/project/zillion-asb/), [docs](https://sandbox.zillion.network/docs/)).
+
 An agent run is a sequence of steps. After each tool result the world is in a definite state: the conversation
 so far and everything inside the sandbox (files, running processes, memory). forkeval estimates, for the states
 along real runs,
@@ -13,27 +17,37 @@ continuations finish from it. From that one quantity come value curves along eac
 run was lost, and the usual pass rates with honest intervals. The design and the statistics are in
 [DESIGN.md](DESIGN.md).
 
+Terms used below: a **trunk** is one agent run from the start; a **branch point** is a suspended fork of the trunk's
+sandbox at one step; a **continuation** is a run finished from a fresh fork of a branch point. A fork takes 1.5 s
+(median) on a quiet platform and about 2.3 s under these experiments' load, timed from the client.
+
 ## What it found
 
-Claude Haiku 5.5 on 90 Terminal-Bench tasks: 6,643 runs from 3,652 forked states, 691M tokens (about $147 at API
-prices, run on a Claude subscription).
+Claude Haiku 5.5 through `claude -p` on 86 Terminal-Bench tasks and 3 hand-written ones: 6,492 runs from 3,584
+forked states, 685M tokens (about $128 at API prices, run on a Claude subscription).
 
-- **Forks are fair.** A forked copy finishes like a fresh start of the same state: in paired blocks started at the
-  same moment, forks passed 77/149 and fresh runs 66/146, and over all 426 runs the gap is +1 point [−8, +10].
-  An earlier 22-point gap was pass rates drifting between sessions.
-- **Many failed runs are lost at one step, and the forks find it.** A bisection over states finds an action across
-  which V falls by at least 0.5 in 31 failed runs on 14 tasks. On a held-out sample every such step that could be
-  checked (10 of 10) replicated with fresh continuations, and those showed the same drop (72% to 6%) as the search's
-  own (73% to 8%).
+- **Forks behave like fresh starts, on the three tasks tested.** In paired blocks started at the same moment,
+  forks passed 77/149 and fresh runs 66/146 (+6 points [−4, +17]); over all three test phases, 426 runs, the gap
+  is +1 point [−8, +10] (the second phase alone gave −19 [−42, +3]). An earlier 22-point gap between experiments
+  was most likely pass rates drifting between sessions.
+- **Some failed runs are lost at one step, and the forks find it.** A bisection over states finds an action across
+  which V falls by at least 0.5 in 31 of the 90 failed runs it searched (14 tasks; three tasks left out, two with a
+  faulty grader and one Haiku refused). On a held-out sample every such step that could be checked (10 of 10)
+  replicated with fresh continuations, which showed the same drop (72% to 6%) as the search's own (73% to 8%). In
+  simulation the search also calls a "clear" step on 5–38% of runs where V falls gradually, which is why the
+  held-out check exists.
 - **LLM judges are about as good as a one-line rule at naming that step.** Shown the transcript, Opus names the
   step the forks found in 21 of 31 cases (68% [46, 88]), Sonnet 18, Haiku 15. "The first file the agent wrote"
-  gets 18; "the last step", the usual guess, gets 8. Judges clearly beat the last step (+42 points [+8, +68]) but
-  cannot be told apart from the first-file rule (+10 [−22, +48]), and their order changes between samples.
+  gets 18; "the last step", the usual guess, gets 8. Opus beats the last step (+42 points [+8, +68]; Sonnet's and
+  Haiku's intervals cross zero) but cannot be told apart from the first-file rule (+10 [−22, +48]), and the judges'
+  order changes between samples.
 - **Graders fail too.** One task's test failed correct work for an hour, and another's fails its own reference
   solution; both would have passed as agent failures. Grader output is now kept and a test that reaches no verdict
   is left unscored.
 
-Telling the judges from the rule apart would take roughly 350 cases, about ten times this study.
+Intervals are 95% and resample tasks. Telling the judges from the rule apart would take roughly 350 cases, about
+ten times this study. The totals above leave out 132 Sonnet runs (a second-model check, below) and the synthetic
+validation runs.
 
 ## Status
 
@@ -48,7 +62,7 @@ in closed form; every experiment's raw output is under `results/`.
 | Medium tasks | `results/medium1-claude-code-haiku.txt`: 62 Terminal-Bench tasks, Haiku through `claude -p`, one trunk each |
 | Decisive steps | `results/decisive1-claude-code-haiku.txt`: 127 Haiku trunks on the 26 tasks mixed at step 0, bisected to the step that decided each run; 25 failed runs (with medium1's) have a clear one, scored against three judge models and three rules. Review follow-ups (grader check, fresh-run control, reworded judges, null simulation): `results/review-followups-2026-11-28.txt` |
 | Held out | `results/decisive2-claude-code-haiku.txt`: 128 more trunks on 23 tasks with 12 held-out continuations each side of every clear decisive step; all 10 checked replicate |
-| Forks against fresh | `results/fork-vs-fresh-2026-12-02.txt`: 426 runs in the same windows, paired blocks last: no fork penalty (+1 point [−8, +10]) |
+| Forks against fresh | `results/fork-vs-fresh-2026-12-02.txt`: 426 runs in the same windows, paired blocks last: no fork penalty on the 3 tasks tested (+1 point [−8, +10]) |
 | Not done | a run through `--policy anthropic` (built and unit-tested, not run at scale) |
 
 The validation task keeps its state only in the memory of a daemon started during setup, so a fork that carried
@@ -60,12 +74,15 @@ the filesystem but not the process would fail every test.
 python -m venv .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/python -m pytest                      # unit tests; no platform or model needed
 
-export SANDBOX_OSS_URL=...  SANDBOX_OSS_TOKEN=...    # the sandbox platform, read by its SDK
-export ANTHROPIC_API_KEY=...                         # only for --policy anthropic
+export SANDBOX_OSS_TOKEN=...      # your Zillion API key; the SDK defaults to https://sandbox.zillion.network
+export ANTHROPIC_API_KEY=...      # only for --policy anthropic
+
+# Forks are sandboxes and are billed like any other. A beta account holds at most 10 sandboxes at once, which is
+# forkeval's default --max-sandboxes; the examples run one task at a time to stay inside it.
 
 # the synthetic check: three gates opened correctly with probability 0.8, 0.7, 0.9
 .venv/bin/forkeval run --tasks tasks/synthetic --policy gates --gates 0.8,0.7,0.9 \
-    --experiment validate --trunks 16 -k 6 --fresh 36 --concurrency 3
+    --experiment validate --trunks 16 -k 6 --fresh 36 --concurrency 1
 .venv/bin/forkeval summary --experiment validate
 
 # a model on the hand-written tasks, with a hard token cap
@@ -102,7 +119,7 @@ that extends the base image's own variables, compose options a sandbox does not 
 
 ## Spending continuations where the outcome is open
 
-A branch point is a suspended copy of the sandbox: it costs a fork (about 1.5 s) and no model calls. The
+A branch point is a suspended copy of the sandbox: it costs a fork (1.5–2.5 s) and no model calls. The
 continuations are where the tokens go, and most of them are wasted on runs that were never in doubt. With
 `--adaptive` every scheduled step is still snapshotted, but continuations are run in step order and stop after
 the first state whose k continuations all end the way the trunk did; later states are recorded as skipped.
@@ -125,7 +142,7 @@ a subscription nothing new is started within 5 points of the 5-hour limit or 1 p
 it. A trunk that is stopped before it finishes is still lost, and a new one is run in its place.
 
 A suspended branch point still counts against a tenant's limit on concurrent sandboxes, and a 20-step trunk
-holds 21 of them. `--max-sandboxes` (default 45) keeps a run inside that limit: each trunk holds room for itself
+holds 21 of them. `--max-sandboxes` (default 10, a beta account's limit) keeps a run inside that limit: each trunk holds room for itself
 and its k continuations, and takes room for branch points as it goes. A step that finds none within two minutes
 is recorded as not snapshotted, and the run goes on.
 
@@ -179,6 +196,9 @@ The decided-by-step estimator assumes the measured states were not chosen by loo
 bisection does; use it on runs without `--bisect`.
 
 ### Results in detail
+
+The fork-against-fresh test is `scripts/forkfresh.py`.
+
 
 `results/decisive1-claude-code-haiku.txt`, `results/review-followups-2026-11-28.txt`. Of 58 failed Haiku runs, 25
 have a clear decisive step (13 tasks), 10 of them the turn that ended the run. Two corrections since the first
@@ -266,7 +286,7 @@ with Claude. The CLI reports how full each is, and `--max-plan-use` (the 5-hour 
 `--max-tokens` does. `forkeval run` prints the latest figures when
 it ends, and `--trunks`/`--fresh` are targets, so the same command picks up later where it stopped.
 
-Needs `zillion-asb` 0.5.0 or later (the first release with `fork`).
+Needs `zillion-asb` 0.5.0 or later (the first release with `fork`), from PyPI.
 
 ## Related work
 
@@ -299,6 +319,9 @@ Needs `zillion-asb` 0.5.0 or later (the first release with `fork`).
 | `src/forkeval/tbench.py` | Tasks in the Terminal-Bench layout: Dockerfile to base image and build steps, tests, reference solution |
 | `src/forkeval/store.py` | SQLite schema and transcripts |
 | `src/forkeval/stats.py` | Jeffreys interval, unbiased `V(1-V)`, decided-by-step, bootstrap. No dependencies |
+| `src/forkeval/cli.py` | The `forkeval` command: `run`, `summary`, `judge`, `decisive`, `grader`, `check`, `null`, `drop` |
+| `src/forkeval/nullsim.py` | The search replayed on simulated value paths with known truth (`forkeval null`) |
+| `scripts/forkfresh.py` | The fork-against-fresh test |
 | `src/forkeval/decisive.py` | The decisive move along a trunk, which state the bisection measures next, what a judge is shown |
 | `tasks/handwritten/` | Three tasks: a live service to fix, an in-memory queue to drain, a log to summarise (the on-disk control) |
 

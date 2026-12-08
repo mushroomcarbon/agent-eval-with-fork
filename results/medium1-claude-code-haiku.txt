@@ -2,7 +2,7 @@
 # forkeval check (no screening on outcome). One trunk per task, k = 6, a snapshot at every step, --adaptive,
 # --max-states 6 from the 2026-11-17 windows on (earlier trunks were measured at every step until settled).
 # 2026-11-16 to 2026-11-20, dev platform. 131.7M tokens, $24.31 at the CLI's list-price figure, 8 plan windows.
-# Fork times above ~10 s are the harness waiting on the tenant's sandbox quota (50 until 2026-11-17), not fork latency.
+# Fork times above ~10 s are the harness waiting on the account's concurrent-sandbox limit, not fork latency.
 
 task                                                   trunk    step  pass/k      V    95% interval  true V  trunk
 adaptive-rejection-sampler                             707b36      0   4/6    66.7% [ 28.6,  92.3]           pass
